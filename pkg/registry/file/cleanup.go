@@ -618,6 +618,39 @@ func (h *ResourcesCleanupHandler) removeCleanupQuarantine(path string) error {
 	return nil
 }
 
+// reserveOrphanPayload reads the row of a payload the walk found without one again
+// under the write lock, so a Create that renamed the payload into place and has not
+// committed yet finishes first. A payload still without a row is renamed to its
+// reserved deleting name, which the caller removes after the lock, like a stale
+// payload; "" means the row turned up or the payload is gone.
+func (h *ResourcesCleanupHandler) reserveOrphanPayload(ctx context.Context, conn *sqlite.Conn, kind, key, path string) (string, error) {
+	reserved := ""
+	err := h.withCleanupWriteLock(ctx, conn, kind, func(_ context.Context, lockedConn *sqlite.Conn) error {
+		if _, err := ReadMetadata(lockedConn, key); err == nil {
+			return nil // an in-flight Create committed while we waited
+		} else if !errors.Is(err, ErrMetadataNotFound) {
+			return fmt.Errorf("read metadata for %s: %w", path, err)
+		}
+		name, err := reservedDeletingPath(path)
+		if err != nil {
+			return err
+		}
+		switch err := h.appFs.Rename(path, name); {
+		case err == nil:
+			reserved = name
+		case errors.Is(err, os.ErrNotExist):
+			// gone meanwhile
+		default:
+			return fmt.Errorf("reserve orphan payload %s: %w", path, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("recheck orphan payload %s: %w", path, err)
+	}
+	return reserved, nil
+}
+
 // quarantineOrphanPayload takes the same SQLite write lock as Create, then
 // rechecks the row before moving the file. Only one same-directory rename is
 // done while the gate is held; the potentially slow Remove follows after it.
