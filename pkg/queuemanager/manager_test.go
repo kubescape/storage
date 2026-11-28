@@ -274,3 +274,72 @@ func TestQueueHandler_SharedQueueIsBounded(t *testing.T) {
 	close(release)
 	<-done
 }
+
+func TestShouldSkipQueue_Watch(t *testing.T) {
+	const path = "/apis/spdx.softwarecomposition.kubescape.io/v1beta1/namespaces/default/applicationprofiles"
+	tests := []struct {
+		query string
+		verb  string // RequestInfo verb; empty means no RequestInfo
+		want  bool
+	}{
+		{query: "?watch=true", want: true},
+		{query: "?watch=1", want: true},
+		{query: "?watch=True", want: true},
+		{query: "?watch", want: true},
+		{query: "?watch=false", want: false},
+		{query: "?watch=FALSE", want: false},
+		{query: "?watch=0", want: false},
+		{query: "", want: false},
+		{query: "?watch=1", verb: "watch", want: true},
+		{query: "?watch=yes", verb: "watch", want: true},
+		{query: "", verb: "list", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query+"/"+tt.verb, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, path+tt.query, nil)
+			if tt.verb != "" {
+				req = req.WithContext(request.WithRequestInfo(req.Context(), &request.RequestInfo{
+					IsResourceRequest: true, Resource: "applicationprofiles", Namespace: "default", Verb: tt.verb,
+				}))
+			}
+			assert.Equal(t, tt.want, shouldSkipQueue(req))
+		})
+	}
+}
+
+func TestQueueHandler_WatchDoesNotHoldWorker(t *testing.T) {
+	qm := NewQueueManager(&config.Config{DefaultQueueLength: 10, DefaultWorkerCount: 1})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	defer releaseOnce.Do(func() { close(release) })
+	watchStarted := make(chan struct{})
+	handler := qm.QueueHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := r.URL.Query()["watch"]; ok {
+			close(watchStarted)
+			<-release // the watch stays open
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	const path = "/apis/spdx.softwarecomposition.kubescape.io/v1beta1/namespaces/default/applicationprofiles"
+	withInfo := func(req *http.Request, verb string) *http.Request {
+		return req.WithContext(request.WithRequestInfo(req.Context(), &request.RequestInfo{
+			IsResourceRequest: true, Resource: "applicationprofiles", Namespace: "default", Verb: verb,
+		}))
+	}
+
+	go handler.ServeHTTP(httptest.NewRecorder(), withInfo(httptest.NewRequest(http.MethodGet, path+"?watch=1", nil), "watch"))
+	<-watchStarted
+
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		handler.ServeHTTP(rec, withInfo(httptest.NewRequest(http.MethodGet, path+"/name", nil), "get"))
+		close(done)
+	}()
+	select {
+	case <-done:
+		assert.Equal(t, http.StatusOK, rec.Code)
+	case <-time.After(2 * time.Second):
+		t.Fatal("a get waited behind an open watch=1 watch for the only worker")
+	}
+}
