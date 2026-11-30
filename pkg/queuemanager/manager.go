@@ -146,10 +146,24 @@ func extractKindAndVerbFromPath(r *http.Request) (kind, verb string) {
 	return "unknown", r.Method
 }
 
+// isWatch reports whether r is a watch the way the API server sees it. Any
+// watch value except "false" or "0" starts a watch, so "watch=1" or a bare
+// "watch" must skip the queue just like "watch=true".
+func isWatch(r *http.Request) bool {
+	if reqInfo, ok := request.RequestInfoFrom(r.Context()); ok && reqInfo.Verb != "" {
+		return reqInfo.Verb == "watch"
+	}
+	values, ok := r.URL.Query()["watch"]
+	if !ok || len(values) == 0 {
+		return false
+	}
+	return values[0] != "0" && !strings.EqualFold(values[0], "false")
+}
+
 func shouldSkipQueue(r *http.Request) bool {
 	// FIXME find a way to limit the number of watches in parallel
 	// watch requests cannot be queued, as they are long-lived and can block the queue
-	if r.URL.Query().Get("watch") == "true" {
+	if isWatch(r) {
 		return true
 	}
 	// check resourceVersion first
