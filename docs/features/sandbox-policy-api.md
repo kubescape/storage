@@ -110,9 +110,13 @@ optional, and a policy without it is unchanged.
 | `decrypt.passthrough` | Hosts never decrypted for the selected pods. |
 | `rules` | `name`, `target`, `action`, and optionally `except`, `mode`, `origin`. |
 
-A rule's `target` takes `destClass`, `host` and `llm` (`provider`, `region`,
-`account`, `model`). Predicates are ANDed and the entries of a list are ORed.
-`llm.model` applies only to requests that carry a model. A target must name at
+A rule's `target` takes `destClass`, `host`, `llm` (`provider`, `region`,
+`account`, `model`) and `mcp` (`server`, `method`). Predicates are ANDed and the
+entries of a list are ORed. `llm.model` applies only to requests that carry a
+model. `mcp` matches only MCP requests (JSON-RPC over streamable HTTP):
+`server` is the host the request goes to and `method` the JSON-RPC method, such
+as `tools/call`. In a JSON-RPC batch a deny matches when any call matches, and
+an allow or an exception only when every call does. A target must name at
 least one predicate, and a list entry cannot be an empty string. A rule that
 should match every request names a broad predicate, such as a `destClass`. The
 reason is pruning: a client that does not validate fields strictly drops keys
@@ -135,9 +139,12 @@ example `approvedModelProviders/confine` for `network` and
 
 Two things differ from the kernel sections:
 
-- Rules have no `actor` and no `description`. `actor`, `target.method` and
-  `target.mcp` are known to the schema as forbidden fields, so the API server
-  rejects them. Pruning them would silently widen the rule.
+- Rules have no `actor` and no `description`. `actor` and `target.method` are
+  known to the schema as forbidden fields, so the API server rejects them.
+  Pruning them would silently widen the rule. CRDs older than the `mcp` target
+  forbid `target.mcp` the same way, so a cluster on an older chart rejects a
+  policy that uses it rather than widening it; deliver `mcp` rules only to
+  clusters whose chart has this CRD.
 - The schema sets no defaults and accepts empty `decrypt` lists, so an object
   reads back exactly as it was written.
 

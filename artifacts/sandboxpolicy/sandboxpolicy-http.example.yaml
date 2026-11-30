@@ -16,6 +16,7 @@ spec:
       exactHosts:
         - api.anthropic.com
         - bedrock-runtime.us-east-1.amazonaws.com
+        - mcp.example.com
       hostPatterns:
         - "*.openai.azure.com"
       passthrough: []
@@ -37,3 +38,15 @@ spec:
         action: allow
         mode: audit
         origin: http/X1
+      - name: approvedMcpServers/http-confine
+        target: {destClass: [mcp]}
+        action: deny
+        except:
+          - target: {mcp: {server: [mcp.example.com]}}
+        mode: audit
+        origin: http/T1
+      - name: approvedMcpServers/http-servers
+        target: {mcp: {server: [mcp.example.com]}}
+        action: allow
+        mode: audit
+        origin: http/T1
