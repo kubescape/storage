@@ -138,7 +138,7 @@ URL.
 `get_configuration_security_scan_manifest` returns the whole scan by default;
 with `summary` it returns only each control's ID, name, severity and status, a
 page at a time, and with `control_id` one control and a page of its paths (what failed and how
-to fix it). `get_container_profile`
+to fix it, with the rule that reported it and its status; a rule with no paths is one entry). `get_container_profile`
 returns the whole profile by default; with `section` (`execs`, `opens`,
 `syscalls`, `capabilities`, `endpoints`, `identifiedCallStacks`, `ingress` or
 `egress`) it returns one list of the profile, a page at a time. A profile

@@ -230,3 +230,73 @@ func TestConfigurationScanControlAboveTheSizeCapCanBePaged(t *testing.T) {
 	}
 	assert.Equal(t, n, got)
 }
+
+// A control with many rules stays readable at a small cap: the rules are paged
+// with the paths, so a page never carries the control's whole rule list.
+func TestConfigurationScanControlWithManyRulesCanBePagedUnderASmallCap(t *testing.T) {
+	te := newTestEndpoint(t, "kubescape", func(c *Config) { c.MaxResponseBytes = 4 << 10 })
+	const n = 400
+	rules := make([]softwarecomposition.ScannedControlRule, n)
+	for i := range rules {
+		rules[i] = softwarecomposition.ScannedControlRule{
+			Name:   fmt.Sprintf("rule-%03d-%s", i, strings.Repeat("r", 40)),
+			Status: softwarecomposition.RuleStatus{Status: "passed"},
+		}
+		if i%2 == 0 {
+			rules[i].Status.Status = "failed"
+			rules[i].Paths = []softwarecomposition.RulePath{{FailedPath: fmt.Sprintf("spec.containers[%d].image", i)}}
+		}
+	}
+	te.scans.items[0].Spec.Controls["C-0035"] = softwarecomposition.ScannedControl{
+		ControlID: "C-0035", Name: "Administrative Roles",
+		Severity: softwarecomposition.ControlSeverity{Severity: "High"},
+		Status:   softwarecomposition.ScannedControlStatus{Status: "failed"},
+		Rules:    rules,
+	}
+	names, err := json.Marshal(rules)
+	require.NoError(t, err)
+	require.Greater(t, len(names), 4<<10, "the rules alone are above the cap")
+
+	type entry struct {
+		Rule       string `json:"rule"`
+		RuleStatus string `json:"rule_status"`
+		FailedPath string `json:"failedPath"`
+	}
+	var got []entry
+	offset := 0
+	for pages := 0; ; pages++ {
+		require.Less(t, pages, n, "paging ends")
+		text, isError := callTool(t, te, "get_configuration_security_scan_manifest",
+			fmt.Sprintf(`{"namespace":"kubescape","manifest_name":"deployment-web","control_id":"C-0035","limit":20,"offset":%d}`, offset))
+		require.False(t, isError, text)
+		var page struct {
+			Total      int     `json:"total"`
+			NextOffset *int    `json:"next_offset"`
+			Rules      any     `json:"rules"`
+			Paths      []entry `json:"paths"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(text), &page))
+		assert.Equal(t, n, page.Total, "one entry per path or per rule without paths")
+		assert.Nil(t, page.Rules, "no full rule list on a page")
+		got = append(got, page.Paths...)
+		if page.NextOffset == nil {
+			break
+		}
+		offset = *page.NextOffset
+	}
+	require.Len(t, got, n)
+	for i, e := range got {
+		assert.Equal(t, rules[i].Name, e.Rule)
+		assert.Equal(t, rules[i].Status.Status, e.RuleStatus)
+		if i%2 == 0 {
+			assert.Equal(t, fmt.Sprintf("spec.containers[%d].image", i), e.FailedPath)
+		} else {
+			assert.Empty(t, e.FailedPath, "a rule without paths has no path fields")
+		}
+	}
+
+	// limit 1 is the smallest page and fits.
+	text, isError := callTool(t, te, "get_configuration_security_scan_manifest",
+		`{"namespace":"kubescape","manifest_name":"deployment-web","control_id":"C-0035","limit":1}`)
+	require.False(t, isError, text)
+}

@@ -6,15 +6,15 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "description": "Get details of a specific security configuration scan result. Most controls in a result usually passed; set status to \"failed\" to get only the controls that need fixing. If the answer is too large, set summary to list the controls without their rules, then set control_id to page through one control's failed paths.",
+    "description": "Get details of a specific security configuration scan result. Most controls in a result usually passed; set status to \"failed\" to get only the controls that need fixing. If the answer is too large, set summary to list the controls without their rules, then set control_id to page through one control's paths and rules.",
     "inputSchema": {
       "properties": {
         "control_id": {
-          "description": "Return one control, for example C-0017, and a page of its paths (what failed and how to fix it) instead of the whole result (optional; not with status, min_severity or summary)",
+          "description": "Return one control, for example C-0017, and a page of its paths (what failed and how to fix it, with the rule that reported it; a rule with no paths is listed once) instead of the whole result (optional; not with status, min_severity or summary)",
           "type": "string"
         },
         "limit": {
-          "description": "With summary: maximum number of controls to return; with control_id: maximum number of paths (optional, default 100, maximum 500)",
+          "description": "With summary: maximum number of controls to return; with control_id: maximum number of paths and rules without paths (optional, default 100, maximum 500)",
           "type": "number"
         },
         "manifest_name": {

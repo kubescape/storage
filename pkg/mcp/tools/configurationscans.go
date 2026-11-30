@@ -41,7 +41,7 @@ var listConfigurationScansTool = readOnlyTool(
 
 var getConfigurationScanTool = readOnlyTool(
 	"get_configuration_security_scan_manifest",
-	mcp.WithDescription("Get details of a specific security configuration scan result. Most controls in a result usually passed; set status to \"failed\" to get only the controls that need fixing. If the answer is too large, set summary to list the controls without their rules, then set control_id to page through one control's failed paths."),
+	mcp.WithDescription("Get details of a specific security configuration scan result. Most controls in a result usually passed; set status to \"failed\" to get only the controls that need fixing. If the answer is too large, set summary to list the controls without their rules, then set control_id to page through one control's paths and rules."),
 	mcp.WithString("namespace",
 		mcp.Description("Namespace of the manifest, as returned by list_configuration_security_scan_manifests (optional, defaults to the namespace in the endpoint's URL)"),
 	),
@@ -59,10 +59,10 @@ var getConfigurationScanTool = readOnlyTool(
 		mcp.Description("Return only each control's ID, name, severity and status, without its rules and paths, a page at a time (optional, default false); works with status and min_severity"),
 	),
 	mcp.WithString("control_id",
-		mcp.Description("Return one control, for example C-0017, and a page of its paths (what failed and how to fix it) instead of the whole result (optional; not with status, min_severity or summary)"),
+		mcp.Description("Return one control, for example C-0017, and a page of its paths (what failed and how to fix it, with the rule that reported it; a rule with no paths is listed once) instead of the whole result (optional; not with status, min_severity or summary)"),
 	),
 	mcp.WithNumber("limit",
-		mcp.Description("With summary: maximum number of controls to return; with control_id: maximum number of paths (optional, default 100, maximum 500)"),
+		mcp.Description("With summary: maximum number of controls to return; with control_id: maximum number of paths and rules without paths (optional, default 100, maximum 500)"),
 	),
 	mcp.WithNumber("offset",
 		mcp.Description("With summary or control_id: number of controls or paths to skip; pass the previous response's next_offset to get the next page (optional, default 0)"),
@@ -292,34 +292,31 @@ func scannedControlsSummary(scan *v1beta1.WorkloadConfigurationScan, p page) sca
 	return resp
 }
 
-// controlRuleSummary is one rule of a control without its paths.
-type controlRuleSummary struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
-}
-
-// controlPathEntry is one path of a control: what failed and how to fix it,
-// with the rule that reported it.
+// controlPathEntry is one path of a control (what failed and how to fix it)
+// with the rule that reported it, or one rule that reported no path. Paging
+// goes through these entries, so every page stays small however many rules
+// the control has.
 type controlPathEntry struct {
-	Rule string `json:"rule"`
-	v1beta1.RulePath
+	Rule       string `json:"rule"`
+	RuleStatus string `json:"rule_status"`
+	*v1beta1.RulePath
 }
 
 type controlPathsResponse struct {
-	Namespace     string               `json:"namespace"`
-	ManifestName  string               `json:"manifest_name"`
-	ObjectVersion string               `json:"object_version,omitempty"`
-	ControlID     string               `json:"control_id"`
-	Name          string               `json:"name"`
-	Severity      string               `json:"severity"`
-	Status        string               `json:"status"`
-	Rules         []controlRuleSummary `json:"rules"`
+	Namespace     string `json:"namespace"`
+	ManifestName  string `json:"manifest_name"`
+	ObjectVersion string `json:"object_version,omitempty"`
+	ControlID     string `json:"control_id"`
+	Name          string `json:"name"`
+	Severity      string `json:"severity"`
+	Status        string `json:"status"`
 	pageInfo
 	Paths []controlPathEntry `json:"paths"`
 }
 
 // controlPathsPage returns the control controlID of the scan with a page of
-// its paths, in the order of its rules and then of each rule's paths. The ID
+// its paths, in the order of its rules and then of each rule's paths; a rule
+// with no paths is one entry without path fields. The ID
 // is matched ignoring case; an ID not in the scan is RESOURCE_NOT_FOUND.
 func controlPathsPage(scan *v1beta1.WorkloadConfigurationScan, controlID string, p page) (*mcp.CallToolResult, error) {
 	id, c, ok := findScannedControl(scan.Spec.Controls, controlID)
@@ -336,13 +333,15 @@ func controlPathsPage(scan *v1beta1.WorkloadConfigurationScan, controlID string,
 		Name:          c.Name,
 		Severity:      c.Severity.Severity,
 		Status:        c.Status.Status,
-		Rules:         make([]controlRuleSummary, 0, len(c.Rules)),
 	}
 	var paths []controlPathEntry
 	for _, rule := range c.Rules {
-		resp.Rules = append(resp.Rules, controlRuleSummary{Name: rule.Name, Status: rule.Status.Status})
-		for _, path := range rule.Paths {
-			paths = append(paths, controlPathEntry{Rule: rule.Name, RulePath: path})
+		if len(rule.Paths) == 0 {
+			paths = append(paths, controlPathEntry{Rule: rule.Name, RuleStatus: rule.Status.Status})
+			continue
+		}
+		for i := range rule.Paths {
+			paths = append(paths, controlPathEntry{Rule: rule.Name, RuleStatus: rule.Status.Status, RulePath: &rule.Paths[i]})
 		}
 	}
 	resp.Paths, resp.pageInfo = paginate(paths, p)

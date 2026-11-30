@@ -15,18 +15,13 @@
     "name": "Allow privilege escalation",
     "severity": "Medium",
     "status": "failed",
-    "rules": [
-      {
-        "name": "rule-allow-privilege-escalation",
-        "status": "failed"
-      }
-    ],
     "total": 2,
     "returned": 2,
     "truncated": false,
     "paths": [
       {
         "rule": "rule-allow-privilege-escalation",
+        "rule_status": "failed",
         "failedPath": "",
         "fixPath": "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation",
         "fixPathValue": "false",
@@ -34,6 +29,7 @@
       },
       {
         "rule": "rule-allow-privilege-escalation",
+        "rule_status": "failed",
         "failedPath": "",
         "fixPath": "spec.template.spec.containers[0].securityContext.privileged",
         "fixPathValue": "false",
