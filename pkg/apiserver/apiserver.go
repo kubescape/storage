@@ -451,15 +451,16 @@ func addMCPEndpoint(c completedConfig, m map[string]rest.Storage) error {
 		return err
 	}
 	e, err := endpoint.New(endpoint.Config{
-		RequestHeader:              c.GenericConfig.Authentication.RequestHeaderConfig,
-		Authorizer:                 authz,
-		Scheme:                     Scheme,
-		VulnerabilityManifests:     m["vulnerabilitymanifests"],
-		SBOMSyfts:                  m["sbomsyfts"],
-		WorkloadConfigurationScans: m["workloadconfigurationscans"],
-		ContainerProfiles:          m["containerprofiles"],
-		CallTimeout:                c.ExtraConfig.StorageConfig.MCP.CallTimeout,
-		MaxResponseBytes:           c.ExtraConfig.StorageConfig.MCP.MaxResponseBytes,
+		RequestHeader:                      c.GenericConfig.Authentication.RequestHeaderConfig,
+		Authorizer:                         authz,
+		Scheme:                             Scheme,
+		VulnerabilityManifests:             m["vulnerabilitymanifests"],
+		SBOMSyfts:                          m["sbomsyfts"],
+		WorkloadConfigurationScans:         m["workloadconfigurationscans"],
+		WorkloadConfigurationScanSummaries: m["workloadconfigurationscansummaries"],
+		ContainerProfiles:                  m["containerprofiles"],
+		CallTimeout:                        c.ExtraConfig.StorageConfig.MCP.CallTimeout,
+		MaxResponseBytes:                   c.ExtraConfig.StorageConfig.MCP.MaxResponseBytes,
 	})
 	if err != nil {
 		return err

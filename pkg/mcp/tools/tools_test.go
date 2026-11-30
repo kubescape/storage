@@ -27,7 +27,7 @@ func TestToolsAreMarkedReadOnly(t *testing.T) {
 
 func TestSizeHintsNameRegisteredTools(t *testing.T) {
 	s := server.NewMCPServer("test", "0")
-	Register(s, &fakeReader{})
+	Register(s, newMemReader())
 	for name := range sizeHints {
 		assert.NotNil(t, s.GetTool(name), "size hint for unknown tool %s", name)
 		assert.Equal(t, sizeHints[name], SizeHint(name))
@@ -104,4 +104,18 @@ func toolHandler(t *testing.T, r Reader, name string, opts ...Option) server.Too
 	}
 	t.Fatalf("no tool %s", name)
 	return nil
+}
+
+// A Reader that cannot read configuration scan summaries, such as one built
+// before they were added, still gets every other tool.
+func TestSummaryToolNeedsASummaryReader(t *testing.T) {
+	without := server.NewMCPServer("test", "0")
+	Register(without, &fakeReader{})
+	assert.Nil(t, without.GetTool("list_configuration_security_scan_summaries"))
+	assert.NotNil(t, without.GetTool("list_configuration_security_scan_manifests"))
+
+	with := server.NewMCPServer("test", "0")
+	Register(with, newMemReader())
+	assert.NotNil(t, with.GetTool("list_configuration_security_scan_summaries"))
+	assert.Len(t, with.ListTools(), len(without.ListTools())+1)
 }

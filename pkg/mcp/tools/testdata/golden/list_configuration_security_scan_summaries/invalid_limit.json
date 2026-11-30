@@ -1,0 +1,17 @@
+{
+  "call": {
+    "name": "list_configuration_security_scan_summaries",
+    "arguments": {
+      "limit": 0,
+      "namespace": "default"
+    }
+  },
+  "isError": true,
+  "response": {
+    "code": "INVALID_ARGUMENT",
+    "message": "limit must be between 1 and 100",
+    "details": {
+      "argument": "limit"
+    }
+  }
+}

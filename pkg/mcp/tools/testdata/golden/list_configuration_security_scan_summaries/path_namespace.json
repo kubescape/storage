@@ -1,0 +1,10 @@
+{
+  "call": {
+    "name": "list_configuration_security_scan_summaries",
+    "arguments": {}
+  },
+  "isError": false,
+  "response": {
+    "summaries": []
+  }
+}

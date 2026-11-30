@@ -32,6 +32,7 @@ type reader struct {
 	vulnerabilityManifests listGetter
 	sbomSyfts              listGetter
 	configurationScans     listGetter
+	configurationSummaries listGetter
 	containerProfiles      listGetter
 }
 
@@ -106,6 +107,21 @@ func (r *reader) ListWorkloadConfigurationScans(ctx context.Context, namespace s
 	out := &v1beta1.WorkloadConfigurationScanList{}
 	if err := r.scheme.Convert(obj, out, nil); err != nil {
 		return nil, fmt.Errorf("convert configuration scans: %w", err)
+	}
+	return out, nil
+}
+
+func (r *reader) ListWorkloadConfigurationScanSummaries(ctx context.Context, namespace string, opts metav1.ListOptions) (*v1beta1.WorkloadConfigurationScanSummaryList, error) {
+	if err := r.authorize(ctx, "list", "workloadconfigurationscansummaries", namespace, ""); err != nil {
+		return nil, err
+	}
+	obj, err := r.list(readContext(ctx, "list", "workloadconfigurationscansummaries", namespace, ""), r.configurationSummaries, opts)
+	if err != nil {
+		return nil, err
+	}
+	out := &v1beta1.WorkloadConfigurationScanSummaryList{}
+	if err := r.scheme.Convert(obj, out, nil); err != nil {
+		return nil, fmt.Errorf("convert configuration scan summaries: %w", err)
 	}
 	return out, nil
 }
