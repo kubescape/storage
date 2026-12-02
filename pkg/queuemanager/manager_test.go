@@ -1,6 +1,8 @@
 package queuemanager
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kubescape/storage/pkg/apis/softwarecomposition/v1beta1"
 	"github.com/kubescape/storage/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -192,6 +195,74 @@ func TestQueueHandler_ContainerProfileRequestTooLarge(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
 	require.Equal(t, "Request entity too large", strings.TrimSpace(rec.Body.String()))
+}
+
+// vexContainerBody returns the JSON body of a write of an
+// OpenVulnerabilityExchangeContainer that holds one statement per matched
+// vulnerability. Each statement has the shape kubevuln stores, which is about
+// a kilobyte: a scan of the nginx image with 456 matches gives a 469 KB body.
+func vexContainerBody(t *testing.T, statements int) []byte {
+	t.Helper()
+	container := v1beta1.OpenVulnerabilityExchangeContainer{}
+	container.Name = "nginx-1-25"
+	container.Namespace = "kubescape"
+	for i := 0; i < statements; i++ {
+		cve := fmt.Sprintf("CVE-2024-%05d", i)
+		purl := fmt.Sprintf("pkg:deb/debian/libexample%d@1.2.%d-1?arch=amd64&distro=debian-12", i, i)
+		container.Spec.Statements = append(container.Spec.Statements, v1beta1.Statement{
+			ID: "https://kubescape.io/vex/statement/" + cve + "/" + purl,
+			Vulnerability: v1beta1.VexVulnerability{
+				ID:          "https://security-tracker.debian.org/tracker/" + cve,
+				Name:        cve,
+				Description: strings.Repeat("A flaw was found in libexample that lets a remote attacker cause a denial of service. ", 4),
+				Aliases:     []string{fmt.Sprintf("GHSA-%04d-abcd-wxyz", i)},
+			},
+			Products: []v1beta1.Product{{
+				Component: v1beta1.Component{ID: "pkg:oci/nginx@sha256:32fdf92b4e986e109e4db0865758020cb0c3b70d6ba80d02fe87bad5cc3dc228?repository_url=docker.io/library/nginx"},
+				Subcomponents: []v1beta1.Subcomponent{{
+					Component: v1beta1.Component{ID: purl},
+				}},
+			}},
+			Status:          v1beta1.Status("not_affected"),
+			Justification:   v1beta1.Justification("vulnerable_code_not_present"),
+			ImpactStatement: "No vulnerable code paths are used by the scanned workloads",
+		})
+	}
+	body, err := json.Marshal(container)
+	require.NoError(t, err)
+	return body
+}
+
+// A VEX document is derived from the vulnerability manifest of the same image,
+// which may be up to 10 MB, so a document for an image with more than ~480
+// matches must not be refused with 413 before it reaches storage.
+func TestQueueHandler_VEXContainerOfLargeImageIsAccepted(t *testing.T) {
+	cfg, err := config.LoadConfig("../../configuration")
+	require.NoError(t, err)
+
+	for _, statements := range []int{456, 1200, 5000} {
+		t.Run(fmt.Sprintf("%d statements", statements), func(t *testing.T) {
+			body := vexContainerBody(t, statements)
+			t.Logf("body is %d bytes, limit is %d", len(body), cfg.KindQueues["openvulnerabilityexchangecontainers"].MaxObjectSize)
+
+			reached := false
+			handler := NewQueueManager(&cfg).QueueHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				reached = true
+				w.WriteHeader(http.StatusOK)
+			}))
+			req := httptest.NewRequest(http.MethodPut, "/apis/spdx.softwarecomposition.kubescape.io/v1beta1/namespaces/kubescape/openvulnerabilityexchangecontainers/nginx-1-25", bytes.NewReader(body))
+			req = req.WithContext(request.WithRequestInfo(req.Context(), &request.RequestInfo{
+				IsResourceRequest: true,
+				Resource:          "openvulnerabilityexchangecontainers",
+				Verb:              "update",
+			}))
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			require.True(t, reached, "the write never reached storage")
+		})
+	}
 }
 
 func queueCount(qm *QueueManager) int {
