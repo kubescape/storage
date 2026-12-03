@@ -3,11 +3,13 @@ package endpoint
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition/v1beta1"
 	"github.com/kubescape/storage/pkg/metrics"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	apivalidation "k8s.io/apimachinery/pkg/api/validation"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -180,10 +182,26 @@ func readContext(ctx context.Context, verb, resource, namespace, name string) co
 	})
 }
 
+// validNamespace rejects a namespace argument that is not a namespace name.
+// The REST storage validates only the name of a key, and the namespace comes
+// from the tool arguments here rather than from a URL the API server parsed.
+func validNamespace(namespace string) error {
+	if namespace == "" {
+		return nil
+	}
+	if msgs := apivalidation.ValidateNamespaceName(namespace, false); len(msgs) > 0 {
+		return apierrors.NewBadRequest(fmt.Sprintf("invalid namespace %q: %s", namespace, strings.Join(msgs, "; ")))
+	}
+	return nil
+}
+
 // authorize returns a Forbidden error unless the caller may do verb on
 // resource in namespace (and name, for a single object). It records the
 // decision for the call's audit line.
 func (r *reader) authorize(ctx context.Context, verb, resource, namespace, name string) error {
+	if err := validNamespace(namespace); err != nil {
+		return err
+	}
 	u, ok := genericapirequest.UserFrom(ctx)
 	if !ok {
 		return apierrors.NewUnauthorized("no user in the request")

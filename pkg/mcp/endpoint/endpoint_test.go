@@ -743,3 +743,19 @@ func TestAFailedAccessCheckIsNotACacheHit(t *testing.T) {
 	assert.Equal(t, hits, count("hit"), "the cache did not answer")
 	assert.Equal(t, misses+1, count("miss"))
 }
+
+func TestNamespaceArgumentMustBeANamespaceName(t *testing.T) {
+	te := newTestEndpoint(t, "kubescape")
+	cert := te.frontCA.clientCert(t, frontProxyName)
+
+	for _, namespace := range []string{"../sbomsyfts/kubescape", "kubescape/nginx-1.21", "Kubescape", "a b"} {
+		text, isError := toolResult(t, te.call(t, "kagent", cert, agent, toolCall(`{"namespace":`+strconv.Quote(namespace)+`}`)))
+		require.True(t, isError, text)
+		var toolErr tools.ToolError
+		require.NoError(t, json.Unmarshal([]byte(text), &toolErr))
+		assert.Equal(t, tools.ErrCodeInvalidArgument, toolErr.Code, text)
+		assert.Contains(t, toolErr.Message, "invalid namespace")
+	}
+	assert.Empty(t, te.attrs, "an invalid namespace is refused before the access check")
+	assert.Equal(t, 0, te.lister.calls)
+}
