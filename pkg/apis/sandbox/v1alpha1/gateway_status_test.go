@@ -33,7 +33,7 @@ func TestSandboxGatewayNodeStatusExampleRoundTripAndDeepCopy(t *testing.T) {
 	}
 	s := report.Status
 	if s == nil || !s.Envoy.Up || s.Envoy.Version != "1.40.2" || !s.Processor.Up || s.Processor.Evaluator != GatewayEvaluatorAvailable ||
-		s.Hosts != (GatewayHostCounts{Exact: 12, Learned: 3, Cap: 256}) || !reflect.DeepEqual(s.RejectedPatterns, []string{"*.amazonaws.com"}) ||
+		!s.NodeController.Up || s.Names != (GatewayNameCounts{Cached: 15, Minted: 42, Cap: 10000}) ||
 		s.DecryptValidUntil == nil || s.ObservedAt.IsZero() {
 		t.Fatalf("status = %+v", s)
 	}
@@ -56,9 +56,8 @@ func TestSandboxGatewayNodeStatusExampleRoundTripAndDeepCopy(t *testing.T) {
 		t.Fatal("the kind has no spec")
 	}
 	c := report.DeepCopy()
-	c.Status.RejectedPatterns[0] = "changed"
 	*c.Status.DecryptValidUntil = c.Status.ObservedAt
-	if s.RejectedPatterns[0] != "*.amazonaws.com" || s.DecryptValidUntil.Equal(&s.ObservedAt) {
+	if s.DecryptValidUntil.Equal(&s.ObservedAt) {
 		t.Fatal("deep copy shares memory with the original")
 	}
 	if GatewayEvaluatorUnavailable != "unavailable" {
