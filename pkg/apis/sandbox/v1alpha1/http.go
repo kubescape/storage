@@ -72,6 +72,7 @@ type HTTPTarget struct {
 	DestClass []string       `json:"destClass,omitempty"`
 	Host      []string       `json:"host,omitempty"`
 	LLM       *HTTPLLMTarget `json:"llm,omitempty"`
+	MCP       *HTTPMCPTarget `json:"mcp,omitempty"`
 }
 
 // HTTPLLMTarget matches a request to a model provider. Model applies only to
@@ -81,6 +82,15 @@ type HTTPLLMTarget struct {
 	Region   []string `json:"region,omitempty"`
 	Account  []string `json:"account,omitempty"`
 	Model    []string `json:"model,omitempty"`
+}
+
+// HTTPMCPTarget matches an MCP request: a JSON-RPC message over streamable
+// HTTP. Server matches the host the request is sent to and method the JSON-RPC
+// method. In a batch, a deny matches when any call does, an allow or exception
+// only when every call does.
+type HTTPMCPTarget struct {
+	Server []string `json:"server,omitempty"`
+	Method []string `json:"method,omitempty"`
 }
 
 // HTTPException lifts only its containing deny and needs at least one target
@@ -94,7 +104,8 @@ func (t *HTTPTarget) hasPredicate() bool {
 		return false
 	}
 	llm := t.LLM != nil && (len(t.LLM.Provider) > 0 || len(t.LLM.Region) > 0 || len(t.LLM.Account) > 0 || len(t.LLM.Model) > 0)
-	return len(t.DestClass) > 0 || len(t.Host) > 0 || llm
+	mcp := t.MCP != nil && (len(t.MCP.Server) > 0 || len(t.MCP.Method) > 0)
+	return len(t.DestClass) > 0 || len(t.Host) > 0 || llm || mcp
 }
 
 func (e HTTPException) Validate() error {
@@ -123,14 +134,19 @@ func (t *HTTPTarget) validateEntries() error {
 			return err
 		}
 	}
-	if t.LLM == nil {
-		return nil
-	}
-	for _, list := range []struct {
+	type list struct {
 		label   string
 		entries []string
-	}{{"llm provider", t.LLM.Provider}, {"llm region", t.LLM.Region}, {"llm account", t.LLM.Account}, {"llm model", t.LLM.Model}} {
-		if err := noEmpty(list.label, list.entries); err != nil {
+	}
+	var lists []list
+	if t.LLM != nil {
+		lists = append(lists, list{"llm provider", t.LLM.Provider}, list{"llm region", t.LLM.Region}, list{"llm account", t.LLM.Account}, list{"llm model", t.LLM.Model})
+	}
+	if t.MCP != nil {
+		lists = append(lists, list{"mcp server", t.MCP.Server}, list{"mcp method", t.MCP.Method})
+	}
+	for _, l := range lists {
+		if err := noEmpty(l.label, l.entries); err != nil {
 			return err
 		}
 	}

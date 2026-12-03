@@ -98,7 +98,7 @@ func predicatePresence(s schema) schema {
 	result := schema{}
 	for _, key := range keys {
 		branch := schema{Required: []string{key}}
-		if key == "argv" || key == "llm" {
+		if key == "argv" || key == "llm" || key == "mcp" {
 			branch.Properties = map[string]schema{key: predicatePresence(s.Properties[key])}
 		}
 		result.AnyOf = append(result.AnyOf, branch)
@@ -218,16 +218,17 @@ func identitySection() schema {
 }
 
 // httpSection has no defaults: read-back compares what was sent with what is
-// stored. Predicates the section does not support yet (method, mcp, actor)
+// stored. Predicates the section does not support yet (method, actor)
 // are kept as forbidden properties so admission rejects them; pruning them
 // would silently widen the rule.
 func httpSection() schema {
 	hosts := stringList()
 	hosts.MinItems = nil
 	llm := object(map[string]schema{"provider": stringList(), "region": stringList(), "account": stringList(), "model": stringList()})
+	mcp := object(map[string]schema{"server": stringList(), "method": stringList()})
 	target := object(map[string]schema{
-		"destClass": stringList(), "host": stringList(), "llm": llm,
-		"method": forbidden(stringList()), "mcp": forbidden(object(nil)),
+		"destClass": stringList(), "host": stringList(), "llm": llm, "mcp": mcp,
+		"method": forbidden(stringList()),
 	})
 	exceptionTarget := *target.DeepCopy()
 	exceptionTarget.AnyOf = predicatePresence(exceptionTarget).AnyOf
