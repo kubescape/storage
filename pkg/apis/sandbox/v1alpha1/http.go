@@ -24,7 +24,7 @@ const (
 	HTTPUnavailableDeny  HTTPUnavailable = "deny"
 )
 
-// HTTPSection holds the rules a gateway evaluates on decrypted requests. A deny
+// HTTPSection holds the rules a gateway evaluates on HTTP requests. A deny
 // outside its own except list wins, then an allow, then the default; an allow
 // never cancels a deny. Rule names are unique across every section of a policy,
 // this one included, so a compiler that derives an http rule from the same policy
@@ -32,7 +32,6 @@ const (
 type HTTPSection struct {
 	Default       HTTPDefault     `json:"default"`
 	OnUnavailable HTTPUnavailable `json:"onUnavailable,omitempty"`
-	Decrypt       *HTTPDecrypt    `json:"decrypt,omitempty"`
 	Rules         []HTTPRule      `json:"rules,omitempty"`
 }
 
@@ -41,15 +40,6 @@ type HTTPDefault struct {
 	LLM   HTTPDefaultAction `json:"llm"`
 	MCP   HTTPDefaultAction `json:"mcp"`
 	Other HTTPDefaultAction `json:"other"`
-}
-
-// HTTPDecrypt lists the hosts the gateway decrypts. ExactHosts are decrypted
-// as written. HostPatterns are decrypted once a matching name is seen on the
-// node. Passthrough hosts are never decrypted for the selected pods.
-type HTTPDecrypt struct {
-	ExactHosts   []string `json:"exactHosts,omitempty"`
-	HostPatterns []string `json:"hostPatterns,omitempty"`
-	Passthrough  []string `json:"passthrough,omitempty"`
 }
 
 // HTTPRule has no actor: the gateway sees requests, not processes. Mode
@@ -154,16 +144,6 @@ func (s HTTPSection) Validate() error {
 	}
 	if s.OnUnavailable != "" && s.OnUnavailable != HTTPUnavailableAllow && s.OnUnavailable != HTTPUnavailableDeny {
 		return fmt.Errorf("http: onUnavailable must be allow or deny when specified")
-	}
-	if s.Decrypt != nil {
-		for _, list := range []struct {
-			label   string
-			entries []string
-		}{{"decrypt.exactHosts", s.Decrypt.ExactHosts}, {"decrypt.hostPatterns", s.Decrypt.HostPatterns}, {"decrypt.passthrough", s.Decrypt.Passthrough}} {
-			if err := noEmpty(list.label, list.entries); err != nil {
-				return fmt.Errorf("http: %s", err)
-			}
-		}
 	}
 	names := map[string]bool{}
 	for _, rule := range s.Rules {

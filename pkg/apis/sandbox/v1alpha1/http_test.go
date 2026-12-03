@@ -55,14 +55,7 @@ func TestHTTPSectionRoundTrip(t *testing.T) {
 	if err = json.Unmarshal(raw, &after); err != nil {
 		t.Fatal(err)
 	}
-	// A typed round trip drops an empty list; the API server keeps it. Every
-	// other authored field must come back exactly as written.
 	want := authored["spec"].(map[string]any)["http"].(map[string]any)
-	decrypt := want["decrypt"].(map[string]any)
-	if list, ok := decrypt["passthrough"].([]any); !ok || len(list) != 0 {
-		t.Fatalf("example must author passthrough: [], got %v", decrypt["passthrough"])
-	}
-	delete(decrypt, "passthrough")
 	if got := after["spec"].(map[string]any)["http"]; !reflect.DeepEqual(want, got) {
 		t.Fatalf("http section changed in a round trip:\nwant %v\ngot  %v", want, got)
 	}
@@ -110,9 +103,6 @@ func TestHTTPValidation(t *testing.T) {
 		{"rule mode", func(s *HTTPSection) { s.Rules[1].Mode = "off" }, "mode must be audit or enforce"},
 		{"rule without target predicate", func(s *HTTPSection) { s.Rules[1].Target = HTTPTarget{} }, "rule target requires at least one predicate"},
 		{"rule with empty llm target", func(s *HTTPSection) { s.Rules[1].Target = HTTPTarget{LLM: &HTTPLLMTarget{}} }, "rule target requires at least one predicate"},
-		{"empty exact host", func(s *HTTPSection) { s.Decrypt = &HTTPDecrypt{ExactHosts: []string{"api.anthropic.com", ""}} }, "decrypt.exactHosts entries must not be empty"},
-		{"empty host pattern", func(s *HTTPSection) { s.Decrypt = &HTTPDecrypt{HostPatterns: []string{""}} }, "decrypt.hostPatterns entries must not be empty"},
-		{"empty passthrough host", func(s *HTTPSection) { s.Decrypt = &HTTPDecrypt{Passthrough: []string{""}} }, "decrypt.passthrough entries must not be empty"},
 		{"empty target host", func(s *HTTPSection) { s.Rules[1].Target.Host = []string{"api.anthropic.com", ""} }, "target host entries must not be empty"},
 		{"empty llm model", func(s *HTTPSection) { s.Rules[0].Except[0].Target.LLM.Model = []string{""} }, "llm model entries must not be empty"},
 		{"exception without target", func(s *HTTPSection) { s.Rules[0].Except = []HTTPException{{}} }, "exception requires at least one target predicate"},
@@ -184,8 +174,6 @@ func TestHTTPDeepCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := policy.DeepCopy().Spec.HTTP
-	c.Decrypt.ExactHosts[0] = "changed"
-	c.Decrypt.HostPatterns[0] = "changed"
 	c.Rules[0].Target.DestClass[0] = "changed"
 	c.Rules[0].Except[0].Target.LLM.Provider[0] = "changed"
 	c.Rules[0].Except[0].Target.LLM.Region[0] = "changed"
