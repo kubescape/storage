@@ -2,9 +2,6 @@ package v1alpha1
 
 import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-// MaxStatusRejectedPatterns bounds the rejected host patterns one node reports.
-const MaxStatusRejectedPatterns = 64
-
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 // SandboxGatewayNodeStatus is the state of the sandbox gateway on one node. It
 // is cluster-scoped and named after the node, and has no spec. Its single
@@ -24,17 +21,17 @@ type SandboxGatewayNodeStatusList struct {
 }
 
 // GatewayNodeStatus is a snapshot, not an event log. False and zero are facts
-// about the node, so every field except the two optional ones is written.
+// about the node, so every field except DecryptValidUntil is written.
 type GatewayNodeStatus struct {
-	Envoy      GatewayEnvoyStatus     `json:"envoy"`
-	Processor  GatewayProcessorStatus `json:"processor"`
-	Overloaded bool                   `json:"overloaded"`
-	Hosts      GatewayHostCounts      `json:"hosts"`
-	// RejectedPatterns are host patterns the node refused to decrypt.
-	RejectedPatterns []string `json:"rejectedPatterns,omitempty"`
-	// PassedThroughOverCap counts names left undecrypted because the node's cap was reached.
-	PassedThroughOverCap int64 `json:"passedThroughOverCap"`
-	Evictions            int64 `json:"evictions"`
+	Envoy          GatewayEnvoyStatus     `json:"envoy"`
+	Processor      GatewayProcessorStatus `json:"processor"`
+	NodeController GatewayComponentStatus `json:"nodeController"`
+	Overloaded     bool                   `json:"overloaded"`
+	Names          GatewayNameCounts      `json:"names"`
+	// MintRateLimited counts names the global mint rate limit held back.
+	MintRateLimited int64 `json:"mintRateLimited"`
+	// RefusedOverCap counts names refused because the node's cap was reached.
+	RefusedOverCap int64 `json:"refusedOverCap"`
 	// DegradedDecisions counts decisions taken without a current policy.
 	DegradedDecisions int64 `json:"degradedDecisions"`
 	// DecryptValidUntil is the earliest expiry among the certificates the node decrypts with.
@@ -61,9 +58,14 @@ type GatewayProcessorStatus struct {
 	Evaluator GatewayEvaluatorState `json:"evaluator"`
 }
 
-// GatewayHostCounts counts decrypted names against the node's cap.
-type GatewayHostCounts struct {
-	Exact   int64 `json:"exact"`
-	Learned int64 `json:"learned"`
-	Cap     int64 `json:"cap"`
+// GatewayComponentStatus says whether one gateway component is running.
+type GatewayComponentStatus struct {
+	Up bool `json:"up"`
+}
+
+// GatewayNameCounts counts certificate names: Cached are held now, Minted since start, Cap bounds Cached.
+type GatewayNameCounts struct {
+	Cached int64 `json:"cached"`
+	Minted int64 `json:"minted"`
+	Cap    int64 `json:"cap"`
 }
