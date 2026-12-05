@@ -11,6 +11,7 @@ import (
 	"github.com/kubescape/go-logger/helpers"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition"
 	"github.com/kubescape/storage/pkg/config"
+	"github.com/kubescape/storage/pkg/utils"
 	"k8s.io/apiserver/pkg/endpoints/request"
 )
 
@@ -113,39 +114,6 @@ func (qm *QueueManager) newQueue(kind string) *kindQueue {
 	}
 }
 
-func extractKindAndVerb(r *http.Request) (kind, verb string) {
-	reqInfo, ok := request.RequestInfoFrom(r.Context())
-	if ok {
-		if !reqInfo.IsResourceRequest || reqInfo.Resource == "" {
-			return "unknown", reqInfo.Verb
-		}
-		return reqInfo.Resource, reqInfo.Verb
-	}
-	// fallback:
-	return extractKindAndVerbFromPath(r)
-}
-
-func extractKindAndVerbFromPath(r *http.Request) (kind, verb string) {
-	// Example: /apis/spdx.softwarecomposition.kubescape.io/v1beta1/namespaces/foo/configurationscansummaries
-	//          /apis/spdx.softwarecomposition.kubescape.io/v1beta1/namespaces/default/applicationprofiles
-	path := r.URL.Path
-	if strings.HasPrefix(path, "/apis/spdx.softwarecomposition.kubescape.io/v1beta1/") {
-		parts := strings.Split(path[1:], "/")
-		// Look for "namespaces" in the path
-		for i, part := range parts {
-			if part == "namespaces" && i+2 < len(parts) {
-				// The kind is after the namespace name
-				return parts[i+2], r.Method
-			}
-		}
-		// If "namespaces" is not present, fallback to the current logic
-		if len(parts) >= 4 && parts[3] != "" {
-			return parts[3], r.Method
-		}
-	}
-	return "unknown", r.Method
-}
-
 // isWatch reports whether r is a watch the way the API server sees it. Any
 // watch value except "false" or "0" starts a watch, so "watch=1" or a bare
 // "watch" must skip the queue just like "watch=true".
@@ -189,7 +157,7 @@ func shouldSkipQueue(r *http.Request) bool {
 
 func (qm *QueueManager) QueueHandler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		kind, verb := extractKindAndVerb(r)
+		kind, verb := utils.ExtractKindAndVerb(r)
 		if kind == "" || kind == "unknown" ||
 			shouldSkipQueue(r) {
 			// These requests should not take up queue workers - they are not designed to be memory intensive (taking only metadata)
