@@ -2,11 +2,10 @@ package statscollector
 
 import (
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
-	"k8s.io/apiserver/pkg/endpoints/request"
+	"github.com/kubescape/storage/pkg/utils"
 )
 
 type Stats struct {
@@ -55,7 +54,7 @@ func (sc *StatsCollector) GetStats(reset bool) map[string]map[string]Stats {
 // to measure only the core API logic execution time (excluding upstream middleware).
 func (sc *StatsCollector) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		kind, verb := extractKindAndVerb(r)
+		kind, verb := utils.ExtractKindAndVerb(r)
 		start := time.Now()
 		next.ServeHTTP(w, r)
 		elapsed := time.Since(start)
@@ -78,36 +77,4 @@ func (sc *StatsCollector) Handler(next http.Handler) http.Handler {
 		}
 		sc.mu.Unlock()
 	})
-}
-
-func extractKindAndVerb(r *http.Request) (kind, verb string) {
-	reqInfo, ok := request.RequestInfoFrom(r.Context())
-	if ok {
-		if !reqInfo.IsResourceRequest || reqInfo.Resource == "" {
-			return "unknown", reqInfo.Verb
-		}
-		return reqInfo.Resource, reqInfo.Verb
-	}
-	// fallback:
-	return extractKindAndVerbFromPath(r)
-}
-
-func extractKindAndVerbFromPath(r *http.Request) (kind, verb string) {
-	// Example: /apis/spdx.softwarecomposition.kubescape.io/v1beta1/namespaces/foo/configurationscansummaries
-	path := r.URL.Path
-	if strings.HasPrefix(path, "/apis/spdx.softwarecomposition.kubescape.io/v1beta1/") {
-		parts := strings.Split(path[1:], "/")
-		// Look for "namespaces" in the path
-		for i, part := range parts {
-			if part == "namespaces" && i+2 < len(parts) {
-				// The kind is after the namespace name
-				return parts[i+2], r.Method
-			}
-		}
-		// If "namespaces" is not present, fallback to the current logic
-		if len(parts) >= 4 && parts[3] != "" {
-			return parts[3], r.Method
-		}
-	}
-	return "unknown", r.Method
 }
