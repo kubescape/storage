@@ -77,6 +77,7 @@ var goldenCalls = []struct {
 	{"list_sboms/forbidden", goldenCall{"list_sboms", map[string]any{"namespace": restrictedNamespace}}},
 	{"list_sboms/limit", goldenCall{"list_sboms", map[string]any{"namespace": "kubescape", "limit": 1.0}}},
 	{"list_sboms/limit_next_page", goldenCall{"list_sboms", map[string]any{"namespace": "kubescape", "limit": 1.0, "continue": "1"}}},
+	{"list_sboms/limit_next_page_number_token", goldenCall{"list_sboms", map[string]any{"namespace": "kubescape", "limit": 1.0, "continue": 1.0}}},
 
 	{"list_sbom_packages/default", goldenCall{"list_sbom_packages", map[string]any{"namespace": "kubescape", "sbom_name": "nginx-32fdf9"}}},
 	{"list_sbom_packages/name", goldenCall{"list_sbom_packages", map[string]any{"namespace": "kubescape", "sbom_name": "nginx-32fdf9", "name": "NGINX"}}},
