@@ -129,6 +129,7 @@ var goldenCalls = []struct {
 	{"list_configuration_security_scan_summaries/forbidden", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": restrictedNamespace}}},
 	{"list_configuration_security_scan_summaries/limit", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0}}},
 	{"list_configuration_security_scan_summaries/limit_next_page", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0, "continue": "1"}}},
+	{"list_configuration_security_scan_summaries/limit_next_page_number_token", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0, "continue": 1.0}}},
 	{"list_configuration_security_scan_summaries/invalid_limit", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 0.0}}},
 	{"get_container_profile/no_name", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape"}}},
 	{"get_container_profile/container_without_section", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "container": "operator"}}},
