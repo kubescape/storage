@@ -216,18 +216,25 @@ func parseScannedControlFilter(args map[string]any) (scannedControlFilter, *mcp.
 		}
 	}
 
+	f.minSeverity, toolErr = parseControlMinSeverity(args)
+	return f, toolErr
+}
+
+// parseControlMinSeverity reads the optional min_severity argument of a
+// configuration scan tool. Not set, it is severityUnknown.
+func parseControlMinSeverity(args map[string]any) (severity, *mcp.CallToolResult) {
 	minSeverity, toolErr := stringArg(args, "min_severity")
 	if toolErr != nil || minSeverity == "" {
-		return f, toolErr
+		return severityUnknown, toolErr
 	}
-	f.minSeverity = parseSeverity(minSeverity)
+	s := parseSeverity(minSeverity)
 	// Controls are rated Low to Critical; grype's Negligible does not apply.
-	if f.minSeverity == severityUnknown || f.minSeverity == severityNegligible {
-		return f, toolError(ErrCodeInvalidArgument,
+	if s == severityUnknown || s == severityNegligible {
+		return severityUnknown, toolError(ErrCodeInvalidArgument,
 			fmt.Sprintf("min_severity must be one of Critical, High, Medium, Low (got %q)", minSeverity),
 			map[string]any{"argument": "min_severity", "supported_values": []string{"Critical", "High", "Medium", "Low"}})
 	}
-	return f, nil
+	return s, nil
 }
 
 // filterScannedControls returns the controls the filter selects. It never

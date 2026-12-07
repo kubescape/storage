@@ -49,6 +49,9 @@ func Tools(r Reader, opts ...Option) []server.ServerTool {
 		{Tool: listContainerProfilesTool, Handler: listContainerProfiles(r, o)},
 		{Tool: getContainerProfileTool, Handler: getContainerProfile(r)},
 	}
+	if sr, ok := r.(ConfigurationScanSummaryReader); ok {
+		tools = append(tools, server.ServerTool{Tool: listConfigurationScanSummariesTool, Handler: listConfigurationScanSummaries(sr)})
+	}
 	for i := range tools {
 		if d, ok := o.namespaceDescriptions[tools[i].Tool.Name]; ok {
 			tools[i].Tool = withNamespaceDescription(tools[i].Tool, d)
@@ -119,6 +122,7 @@ var sizeHints = map[string]string{
 	"list_sbom_packages":                         "lower limit and page with offset, or filter with name or package_type",
 	"list_configuration_security_scan_manifests": "lower limit and page with continue",
 	"get_configuration_security_scan_manifest":   "filter with status (for example failed) or min_severity, set summary to page through the controls without their rules, or set control_id to page through one control's paths with limit and offset",
+	"list_configuration_security_scan_summaries": "lower limit and page with continue, or filter with min_severity",
 	"list_container_profiles":                    "lower limit and page with continue",
 	"get_container_profile":                      "set section to get one list of the profile, and page it with limit and offset",
 }

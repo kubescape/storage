@@ -117,6 +117,16 @@ var goldenCalls = []struct {
 	{"get_container_profile/unknown_section", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "section": "files"}}},
 	{"get_container_profile/not_found", goldenCall{"get_container_profile", map[string]any{"profile_name": "replicaset-operator-55df98fc6d"}}},
 	{"get_container_profile/forbidden", goldenCall{"get_container_profile", map[string]any{"namespace": restrictedNamespace, "profile_name": "replicaset-operator-55df98fc6d"}}},
+	{"list_configuration_security_scan_summaries/default", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default"}}},
+	{"list_configuration_security_scan_summaries/rbac", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "kubescape"}}},
+	{"list_configuration_security_scan_summaries/high", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "min_severity": "High"}}},
+	{"list_configuration_security_scan_summaries/critical_none", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "min_severity": "Critical"}}},
+	{"list_configuration_security_scan_summaries/invalid_severity", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "min_severity": "Negligible"}}},
+	{"list_configuration_security_scan_summaries/path_namespace", goldenCall{"list_configuration_security_scan_summaries", map[string]any{}}},
+	{"list_configuration_security_scan_summaries/forbidden", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": restrictedNamespace}}},
+	{"list_configuration_security_scan_summaries/limit", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0}}},
+	{"list_configuration_security_scan_summaries/limit_next_page", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0, "continue": "1"}}},
+	{"list_configuration_security_scan_summaries/invalid_limit", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 0.0}}},
 	{"get_container_profile/no_name", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape"}}},
 	{"get_container_profile/container_without_section", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "container": "operator"}}},
 	{"get_container_profile/container_of_learned_profile", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "section": "execs", "container": "operator"}}},
@@ -135,6 +145,9 @@ func goldenServer(t *testing.T, opts ...Option) *server.MCPServer {
 	b, err = os.ReadFile(filepath.Join("testdata", "workloadconfigurationscans.json"))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(b, &r.scans))
+	b, err = os.ReadFile(filepath.Join("testdata", "workloadconfigurationscansummaries.json"))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(b, &r.summaries))
 	b, err = os.ReadFile(filepath.Join("testdata", "containerprofiles.json"))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(b, &r.profiles))

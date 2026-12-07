@@ -144,6 +144,38 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
+    "description": "List configuration scan results per resource: the failed controls (ID and severity) and the number of controls by status. Summaries are stored on every install; the full manifests behind get_configuration_security_scan_manifest are stored only when continuous scanning is enabled. kind, name and workload_namespace identify the scanned resource; for RBAC subjects the exact name is not stored, so name_label gives the name as a label value instead (at most 63 characters, may differ from the real name).",
+    "inputSchema": {
+      "properties": {
+        "continue": {
+          "description": "Optional Kubernetes continuation token for pagination",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Maximum number of summaries per page (optional, default and maximum 100); lower it if a page is too large, then page with continue",
+          "type": "number"
+        },
+        "min_severity": {
+          "description": "Only list failed controls at or above this severity, and only resources that have one: Critical, High, Medium or Low (optional). A page can then be empty while continue is set",
+          "type": "string"
+        },
+        "namespace": {
+          "description": "Namespace to list (optional, defaults to the namespace in the endpoint's URL). A workload's summary is stored in the workload's namespace; summaries of cluster-scoped and RBAC resources are in Kubescape's own namespace (usually kubescape)",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "list_configuration_security_scan_summaries"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "description": "Discover available container profiles at workload level (this returns a list of profiles, not the profile results themselves, to get the profile results, use the get_container_profile tool)",
     "inputSchema": {
       "properties": {

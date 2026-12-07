@@ -22,6 +22,7 @@ type memReader struct {
 	manifests []v1beta1.VulnerabilityManifest
 	sboms     []v1beta1.SBOMSyft
 	scans     []v1beta1.WorkloadConfigurationScan
+	summaries []v1beta1.WorkloadConfigurationScanSummary
 	profiles  []v1beta1.ContainerProfile
 }
 
@@ -153,6 +154,29 @@ func (r *memReader) GetWorkloadConfigurationScan(_ context.Context, namespace, n
 		}
 	}
 	return nil, apierrors.NewNotFound(v1beta1.Resource("workloadconfigurationscans"), name)
+}
+
+// ListWorkloadConfigurationScanSummaries returns the full spec only when
+// opts asks for it, as storage does.
+func (r *memReader) ListWorkloadConfigurationScanSummaries(_ context.Context, namespace string, opts metav1.ListOptions) (*v1beta1.WorkloadConfigurationScanSummaryList, error) {
+	if namespace == restrictedNamespace {
+		return nil, forbidden("list", "workloadconfigurationscansummaries", namespace, "")
+	}
+	out := &v1beta1.WorkloadConfigurationScanSummaryList{}
+	for _, s := range r.summaries {
+		if s.Namespace == namespace {
+			item := v1beta1.WorkloadConfigurationScanSummary{ObjectMeta: s.ObjectMeta}
+			if opts.ResourceVersion == softwarecomposition.ResourceVersionFullSpec {
+				item.Spec = *s.Spec.DeepCopy()
+			}
+			out.Items = append(out.Items, item)
+		}
+	}
+	var err error
+	if out.Items, out.Continue, err = listPage(out.Items, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (r *memReader) ListContainerProfiles(_ context.Context, namespace string, opts metav1.ListOptions) (*v1beta1.ContainerProfileList, error) {

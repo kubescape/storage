@@ -1,0 +1,34 @@
+{
+  "call": {
+    "name": "list_configuration_security_scan_summaries",
+    "arguments": {
+      "namespace": "kubescape"
+    }
+  },
+  "isError": false,
+  "response": {
+    "summaries": [
+      {
+        "namespace": "kubescape",
+        "manifest_name": "serviceaccount-local-path-provisioner-service-account-clusterrole-local-path-provisioner-role-clusterrolebinding-local-path-provisioner-bind",
+        "kind": "ServiceAccount",
+        "name_label": "local-path-provisioner-service-account",
+        "workload_namespace": "local-path-storage",
+        "failed_controls": [
+          {
+            "id": "C-0053",
+            "severity": "Medium"
+          },
+          {
+            "id": "C-0278",
+            "severity": "Medium"
+          }
+        ],
+        "status_counts": {
+          "failed": 2,
+          "passed": 19
+        }
+      }
+    ]
+  }
+}

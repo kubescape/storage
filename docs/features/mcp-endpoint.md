@@ -49,7 +49,7 @@ The chart creates two ClusterRoles for this:
 
 | ClusterRole | Grants |
 |---|---|
-| `kubescape-mcp-reader` | `create`, `get` on `mcpservers/mcp`; `get`, `list` on `vulnerabilitymanifests` and `workloadconfigurationscans` |
+| `kubescape-mcp-reader` | `create`, `get` on `mcpservers/mcp`; `get`, `list` on `vulnerabilitymanifests`, `workloadconfigurationscans` and `workloadconfigurationscansummaries` |
 | `kubescape-mcp-runtime-reader` | `get`, `list` on `containerprofiles` and `sbomsyfts` (runtime behaviour and full package inventories, so bound separately) |
 
 Bind them with RoleBindings, one per namespace the agent may use. For an agent
@@ -129,6 +129,7 @@ URL.
 | `list_sbom_packages` | **`sbom_name`**, `namespace`, `name`, `package_type`, `limit`, `offset` | `sbomsyfts` |
 | `list_configuration_security_scan_manifests` | `namespace`, `limit`, `continue` | `workloadconfigurationscans` |
 | `get_configuration_security_scan_manifest` | **`manifest_name`**, `namespace`, `status`, `min_severity`, `summary`, `control_id`, `limit`, `offset` | `workloadconfigurationscans` |
+| `list_configuration_security_scan_summaries` | `namespace`, `min_severity`, `limit`, `continue` | `workloadconfigurationscansummaries` |
 | `list_container_profiles` | `namespace`, `limit`, `continue` | `containerprofiles` |
 | `get_container_profile` | **`profile_name`**, `namespace`, `section`, `container`, `limit`, `offset` | `containerprofiles` |
 
@@ -146,6 +147,14 @@ written by a user can describe several containers (`containers`,
 `initContainers`, `ephemeralContainers`); the section answer lists them, and
 `container` (a name, or `group/name`) reads one of them. The tool names
 are the ones `kubescape mcpserver` uses for the same data.
+
+Kubescape stores the full configuration scans that
+`get_configuration_security_scan_manifest` reads only when continuous scanning
+is on (`capabilities.continuousScan: enable`; the chart's default is
+`disable`). It stores a summary of each scan on every install:
+`list_configuration_security_scan_summaries` lists them, with each resource's
+failed controls (ID and severity, most severe first) and its number of controls
+by status. With `min_severity`, a page can be empty while `continue` is set.
 
 The tools that page through one object with `offset` return its
 `object_version` (its UID and resourceVersion). Pass it back with the next
