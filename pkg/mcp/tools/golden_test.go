@@ -60,6 +60,8 @@ var goldenCalls = []struct {
 	{"list_vulnerabilities_in_manifest/high_fixable", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "nginx-32fdf9", "min_severity": "High", "fixable_only": true}}},
 	{"list_vulnerabilities_in_manifest/details", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "nginx-32fdf9", "include_details": true, "limit": 1}}},
 	{"list_vulnerabilities_in_manifest/second_page", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "nginx-32fdf9", "limit": 3, "offset": 3}}},
+	{"list_vulnerabilities_in_manifest/narrow_on_top_of_filters", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "nginx-32fdf9", "min_severity": "High", "limit": 1.0}}},
+	{"list_vulnerabilities_in_manifest/truncated_nothing_to_narrow", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "nginx-32fdf9", "min_severity": "Critical", "fixable_only": true, "limit": 1.0}}},
 	{"list_vulnerabilities_in_manifest/workload", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "deployment-web-nginx-8b1f2c"}}},
 	{"list_vulnerabilities_in_manifest/not_found", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"manifest_name": "nginx-32fdf9"}}},
 	{"list_vulnerabilities_in_manifest/forbidden", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": restrictedNamespace, "manifest_name": "redis-a1c3e5"}}},

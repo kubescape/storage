@@ -278,7 +278,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "description": "List the vulnerabilities in a given manifest, one entry per CVE and affected package, most severe first. Returns a page of results (see limit/offset) with the total count; long text fields are left out unless include_details is true.",
+    "description": "List the vulnerabilities in a given manifest, one entry per CVE and affected package, most severe first. The answer starts with counts of every entry by severity and fixable; when it is truncated, narrow_with gives how many entries each stricter filter (min_severity, fixable_only) would leave: narrow with those rather than paging through every entry. Long text fields are left out unless include_details is true.",
     "inputSchema": {
       "properties": {
         "fixable_only": {

@@ -133,6 +133,14 @@ URL.
 | `list_container_profiles` | `namespace`, `limit`, `continue` | `containerprofiles` |
 | `get_container_profile` | **`profile_name`**, `namespace`, `section`, `container`, `limit`, `offset` | `containerprofiles` |
 
+`list_vulnerabilities_in_manifest` starts its answer with `counts` of every
+entry in the manifest by severity and fixable, before `min_severity` and
+`fixable_only`. When the answer is truncated, `narrow_with` gives, for each
+stricter filter, how many entries it would leave, for example
+`{"min_severity": {"Critical": 3, "High": 5}, "fixable_only": 4}`. An agent
+should narrow with those rather than page: every page it reads stays in its
+context.
+
 `list_*` tools return one page; pass the returned `continue` (or
 `next_offset` as `offset`) to get the next one. The tools that page with
 `continue` return up to 100 objects; a lower `limit` gives smaller pages.

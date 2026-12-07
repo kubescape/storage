@@ -23,7 +23,7 @@ const (
 
 var listVulnerabilitiesInManifestTool = readOnlyTool(
 	"list_vulnerabilities_in_manifest",
-	mcp.WithDescription("List the vulnerabilities in a given manifest, one entry per CVE and affected package, most severe first. Returns a page of results (see limit/offset) with the total count; long text fields are left out unless include_details is true."),
+	mcp.WithDescription("List the vulnerabilities in a given manifest, one entry per CVE and affected package, most severe first. The answer starts with counts of every entry by severity and fixable; when it is truncated, narrow_with gives how many entries each stricter filter (min_severity, fixable_only) would leave: narrow with those rather than paging through every entry. Long text fields are left out unless include_details is true."),
 	mcp.WithString("namespace",
 		mcp.Description("Namespace of the manifest (optional, defaults to the namespace in the endpoint's URL)"),
 	),
@@ -266,12 +266,38 @@ type vulnerabilityEntry struct {
 }
 
 type vulnerabilityListResponse struct {
-	ObjectVersion   string               `json:"object_version,omitempty"`
-	Total           int                  `json:"total"`
-	Returned        int                  `json:"returned"`
-	Truncated       bool                 `json:"truncated"`
-	NextOffset      *int                 `json:"next_offset,omitempty"`
-	Vulnerabilities []vulnerabilityEntry `json:"vulnerabilities"`
+	ObjectVersion string `json:"object_version,omitempty"`
+	Total         int    `json:"total"`
+	Returned      int    `json:"returned"`
+	Truncated     bool   `json:"truncated"`
+	NextOffset    *int   `json:"next_offset,omitempty"`
+	// Counts covers every entry of the manifest, before min_severity and
+	// fixable_only, so one call shows the whole picture.
+	Counts vulnerabilityCounts `json:"counts"`
+	// NarrowWith is set when the answer is truncated: for each filter that
+	// would cut the current result, how many entries it would leave. Narrowing
+	// keeps an agent's context small; paging through every entry does not.
+	NarrowWith      *vulnerabilityNarrowing `json:"narrow_with,omitempty"`
+	Vulnerabilities []vulnerabilityEntry    `json:"vulnerabilities"`
+}
+
+type severityCount struct {
+	All     int `json:"all"`
+	Fixable int `json:"fixable"`
+}
+
+type vulnerabilityCounts struct {
+	All     int `json:"all"`
+	Fixable int `json:"fixable"`
+	// BySeverity has only the severities present in the manifest.
+	BySeverity map[string]severityCount `json:"by_severity"`
+}
+
+type vulnerabilityNarrowing struct {
+	// MinSeverity maps a stricter min_severity to the entries it would leave.
+	MinSeverity map[string]int `json:"min_severity,omitempty"`
+	// FixableOnly is the entries fixable_only would leave.
+	FixableOnly *int `json:"fixable_only,omitempty"`
 }
 
 type vulnerabilityListOptions struct {
@@ -374,12 +400,28 @@ func listVulnerabilities(matches []v1beta1.Match, opts vulnerabilityListOptions)
 	}
 
 	entries := make([]vulnerabilityEntry, 0, len(groups))
+	counts := vulnerabilityCounts{BySeverity: map[string]severityCount{}}
+	type kept struct {
+		severity severity
+		fixable  bool
+	}
+	all := make([]kept, 0, len(groups))
 	for _, g := range groups {
 		c := g.best
 		if g.hasFixed {
 			c.match.Vulnerability.Fix = g.bestFixed.match.Vulnerability.Fix
 		}
 		m, v := c.match, c.match.Vulnerability
+		fixable := hasFix(v.Fix)
+		all = append(all, kept{c.severity, fixable})
+		sc := counts.BySeverity[c.severity.String()]
+		sc.All++
+		counts.All++
+		if fixable {
+			sc.Fixable++
+			counts.Fixable++
+		}
+		counts.BySeverity[c.severity.String()] = sc
 		if c.severity < opts.minSeverity {
 			continue
 		}
@@ -432,7 +474,7 @@ func listVulnerabilities(matches []v1beta1.Match, opts vulnerabilityListOptions)
 		return a.PURL < b.PURL
 	})
 
-	resp := vulnerabilityListResponse{Total: len(entries), Vulnerabilities: []vulnerabilityEntry{}}
+	resp := vulnerabilityListResponse{Total: len(entries), Counts: counts, Vulnerabilities: []vulnerabilityEntry{}}
 	if opts.offset < len(entries) {
 		end := min(opts.offset+opts.limit, len(entries))
 		resp.Vulnerabilities = entries[opts.offset:end]
@@ -443,7 +485,42 @@ func listVulnerabilities(matches []v1beta1.Match, opts vulnerabilityListOptions)
 		}
 	}
 	resp.Returned = len(resp.Vulnerabilities)
+	if resp.Truncated {
+		resp.NarrowWith = narrowVulnerabilities(len(entries), opts, func(minSeverity severity, fixableOnly bool) int {
+			n := 0
+			for _, k := range all {
+				if k.severity >= minSeverity && (!fixableOnly || k.fixable) {
+					n++
+				}
+			}
+			return n
+		})
+	}
 	return resp
+}
+
+// narrowVulnerabilities returns the filters that would leave fewer than total
+// entries, but at least one, on top of the filters already set. count gives
+// the entries left by a min_severity and fixable_only.
+func narrowVulnerabilities(total int, opts vulnerabilityListOptions, count func(severity, bool) int) *vulnerabilityNarrowing {
+	n := &vulnerabilityNarrowing{}
+	for s := opts.minSeverity + 1; s <= severityCritical; s++ {
+		if left := count(s, opts.fixableOnly); left > 0 && left < total {
+			if n.MinSeverity == nil {
+				n.MinSeverity = map[string]int{}
+			}
+			n.MinSeverity[s.String()] = left
+		}
+	}
+	if !opts.fixableOnly {
+		if left := count(opts.minSeverity, true); left > 0 && left < total {
+			n.FixableOnly = &left
+		}
+	}
+	if n.MinSeverity == nil && n.FixableOnly == nil {
+		return nil
+	}
+	return n
 }
 
 // hasFix reports whether a fixed version is available.

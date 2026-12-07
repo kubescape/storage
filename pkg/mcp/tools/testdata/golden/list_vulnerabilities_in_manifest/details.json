@@ -14,6 +14,41 @@
     "returned": 1,
     "truncated": true,
     "next_offset": 1,
+    "counts": {
+      "all": 8,
+      "fixable": 4,
+      "by_severity": {
+        "Critical": {
+          "all": 3,
+          "fixable": 3
+        },
+        "High": {
+          "all": 2,
+          "fixable": 1
+        },
+        "Low": {
+          "all": 1,
+          "fixable": 0
+        },
+        "Medium": {
+          "all": 1,
+          "fixable": 0
+        },
+        "Negligible": {
+          "all": 1,
+          "fixable": 0
+        }
+      }
+    },
+    "narrow_with": {
+      "min_severity": {
+        "Critical": 3,
+        "High": 5,
+        "Low": 7,
+        "Medium": 6
+      },
+      "fixable_only": 4
+    },
     "vulnerabilities": [
       {
         "id": "CVE-2017-12424",

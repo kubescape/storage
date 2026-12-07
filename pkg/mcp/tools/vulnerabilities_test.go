@@ -172,7 +172,7 @@ func TestListVulnerabilitiesInManifest_Paging(t *testing.T) {
 
 func TestListVulnerabilitiesInManifest_EmptyManifest(t *testing.T) {
 	res := callVulnTool(t, "list_vulnerabilities_in_manifest", map[string]any{"manifest_name": "clean"})
-	assert.JSONEq(t, `{"total":0,"returned":0,"truncated":false,"vulnerabilities":[]}`, resultText(t, res))
+	assert.JSONEq(t, `{"total":0,"returned":0,"truncated":false,"counts":{"all":0,"fixable":0,"by_severity":{}},"vulnerabilities":[]}`, resultText(t, res))
 }
 
 func TestVulnerabilityTools_InvalidArguments(t *testing.T) {
@@ -430,4 +430,25 @@ func TestListVulnerabilities_DuplicatesAreOrderIndependent(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Counts cover every entry, including unclassified ones, before the filters.
+func TestListVulnerabilitiesCountsUnclassifiedAndFilteredOut(t *testing.T) {
+	m := func(id, sev string, fixed bool) v1beta1.Match {
+		fix := v1beta1.Fix{State: "not-fixed"}
+		if fixed {
+			fix = v1beta1.Fix{State: "fixed", Versions: []string{"2.0"}}
+		}
+		return v1beta1.Match{
+			Vulnerability: v1beta1.Vulnerability{VulnerabilityMetadata: v1beta1.VulnerabilityMetadata{ID: id, Severity: sev}, Fix: fix},
+			Artifact:      v1beta1.GrypePackage{Name: "pkg", Version: "1.0", Type: "deb"},
+		}
+	}
+	resp := listVulnerabilities([]v1beta1.Match{m("CVE-1", "Critical", true), m("CVE-2", "", false), m("CVE-3", "Low", false)},
+		vulnerabilityListOptions{minSeverity: severityHigh, limit: 100})
+	assert.Equal(t, 1, resp.Total)
+	assert.Equal(t, vulnerabilityCounts{All: 3, Fixable: 1, BySeverity: map[string]severityCount{
+		"Critical": {All: 1, Fixable: 1}, "Unknown": {All: 1}, "Low": {All: 1},
+	}}, resp.Counts)
+	assert.Nil(t, resp.NarrowWith, "not truncated")
 }

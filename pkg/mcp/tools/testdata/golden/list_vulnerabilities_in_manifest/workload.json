@@ -11,6 +11,16 @@
     "total": 3,
     "returned": 3,
     "truncated": false,
+    "counts": {
+      "all": 3,
+      "fixable": 3,
+      "by_severity": {
+        "Critical": {
+          "all": 3,
+          "fixable": 3
+        }
+      }
+    },
     "vulnerabilities": [
       {
         "id": "CVE-2017-12424",
