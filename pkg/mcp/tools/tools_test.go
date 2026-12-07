@@ -132,7 +132,8 @@ func TestContinueArg(t *testing.T) {
 		{"opaque string", "eyJ2IjoxfQ", "eyJ2IjoxfQ", true},
 		{"whole number", 404.0, "404", true},
 		{"zero", 0.0, "0", true},
-		{"large whole number", 9007199254740992.0, "9007199254740992", true},
+		{"largest exact whole number", 9007199254740991.0, "9007199254740991", true},
+		{"2^53", 9007199254740992.0, "", false},
 		{"fraction", 4.5, "", false},
 		{"negative", -1.0, "", false},
 		{"above 2^53", 1e300, "", false},
@@ -143,6 +144,38 @@ func TestContinueArg(t *testing.T) {
 			if tc.value != nil {
 				args["continue"] = tc.value
 			}
+			got, toolErr := continueArg(args)
+			if !tc.ok {
+				require.NotNil(t, toolErr)
+				assert.True(t, toolErr.IsError)
+				return
+			}
+			require.Nil(t, toolErr)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// TestContinueArgDecodedFromJSON reads the arguments the way the MCP server
+// does, from the request's JSON, so rounding during decoding is covered too.
+func TestContinueArgDecodedFromJSON(t *testing.T) {
+	for _, tc := range []struct {
+		json string
+		want string
+		ok   bool
+	}{
+		{`{"continue":373}`, "373", true},
+		{`{"continue":"373"}`, "373", true},
+		{`{"continue":9007199254740991}`, "9007199254740991", true},
+		{`{"continue":9007199254740992}`, "", false},
+		{`{"continue":9007199254740993}`, "", false}, // decodes to 2^53
+		{`{"continue":1e3}`, "1000", true},
+		{`{"continue":4.5}`, "", false},
+		{`{"continue":-1}`, "", false},
+	} {
+		t.Run(tc.json, func(t *testing.T) {
+			var args map[string]any
+			require.NoError(t, json.Unmarshal([]byte(tc.json), &args))
 			got, toolErr := continueArg(args)
 			if !tc.ok {
 				require.NotNil(t, toolErr)
