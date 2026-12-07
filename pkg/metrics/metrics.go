@@ -502,6 +502,21 @@ var (
 		},
 		[]string{"tool"},
 	)
+
+	// MCPToolTruncatedTotal counts answers that say there is more than they
+	// return (truncated, or a continue token), so a tool whose default is too
+	// big, or an agent that pages instead of narrowing, shows up. A list page
+	// that fills its limit exactly has a continue token even when nothing
+	// follows, so it is counted too.
+	MCPToolTruncatedTotal = metrics.NewCounterVec(
+		&metrics.CounterOpts{
+			Subsystem:      "storage",
+			Name:           "mcp_tool_truncated_total",
+			Help:           "MCP tool answers that hold only part of the result (truncated, or a continue token for the next page), by tool.",
+			StabilityLevel: metrics.ALPHA,
+		},
+		[]string{"tool"},
+	)
 )
 
 // MCP admission limit (pkg/mcp/endpoint): the slots MCP calls take in front of
@@ -591,6 +606,7 @@ func init() {
 	legacyregistry.MustRegister(MCPToolCallsTotal)
 	legacyregistry.MustRegister(MCPToolCallDuration)
 	legacyregistry.MustRegister(MCPToolResponseBytes)
+	legacyregistry.MustRegister(MCPToolTruncatedTotal)
 	legacyregistry.MustRegister(MCPAdmissionRunning)
 	legacyregistry.MustRegister(MCPAdmissionWaiting)
 	legacyregistry.MustRegister(MCPAdmissionWait)
@@ -598,11 +614,15 @@ func init() {
 	legacyregistry.MustRegister(MCPAccessChecksTotal)
 }
 
-// ObserveMCPToolCall records one MCP tool call.
-func ObserveMCPToolCall(tool, result string, d time.Duration, responseBytes int) {
+// ObserveMCPToolCall records one MCP tool call. truncated is whether the answer
+// holds only part of the result.
+func ObserveMCPToolCall(tool, result string, d time.Duration, responseBytes int, truncated bool) {
 	MCPToolCallsTotal.WithLabelValues(tool, result).Inc()
 	MCPToolCallDuration.WithLabelValues(tool).Observe(d.Seconds())
 	MCPToolResponseBytes.WithLabelValues(tool).Observe(float64(responseBytes))
+	if truncated {
+		MCPToolTruncatedTotal.WithLabelValues(tool).Inc()
+	}
 }
 
 // IncSqliteUngatedWrite records one write statement prepared on a pool
