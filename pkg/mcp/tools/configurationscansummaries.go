@@ -86,7 +86,7 @@ func listConfigurationScanSummaries(r ConfigurationScanSummaryReader) server.Too
 		if toolErr != nil {
 			return toolErr, nil
 		}
-		continueToken, toolErr := stringArg(args, "continue")
+		continueToken, toolErr := continueArg(args)
 		if toolErr != nil {
 			return toolErr, nil
 		}

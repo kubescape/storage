@@ -2,6 +2,8 @@ package tools
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -125,4 +127,23 @@ func checkObjectVersion(want, kind string, m metav1.Object) *mcp.CallToolResult 
 		fmt.Sprintf("%s %s/%s changed since object_version %q (it is now %q), for example after a rescan; start again from offset 0",
 			kind, m.GetNamespace(), m.GetName(), want, got),
 		map[string]any{"argument": "object_version", "object_version": got})
+}
+
+// continueArg reads the optional continue argument of the list tools. Storage's
+// continue tokens are digits, such as "404", so a model often sends them back
+// as a JSON number; a whole, non-negative number is read as the same token.
+//
+// JSON numbers arrive as float64. Every whole number below 2^53 decodes to
+// itself, so the token is the one that was sent. From 2^53 on, different
+// numbers decode to the same value (9007199254740993 becomes 2^53), so they are
+// rejected rather than read as a token the caller did not send.
+func continueArg(args map[string]any) (string, *mcp.CallToolResult) {
+	if v, ok := args["continue"].(float64); ok {
+		if v >= 0 && v == math.Trunc(v) && v < 1<<53 {
+			return strconv.FormatFloat(v, 'f', -1, 64), nil
+		}
+		return "", toolError(ErrCodeInvalidArgument, "continue must be the value of the previous page's continue",
+			map[string]any{"argument": "continue"})
+	}
+	return stringArg(args, "continue")
 }

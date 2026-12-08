@@ -96,7 +96,7 @@ func listConfigurationScans(r Reader, o options) server.ToolHandlerFunc {
 		if namespace == "" {
 			namespace = defaultNamespace(ctx)
 		}
-		continueToken, toolErr := stringArg(args, "continue")
+		continueToken, toolErr := continueArg(args)
 		if toolErr != nil {
 			return toolErr, nil
 		}

@@ -77,6 +77,7 @@ var goldenCalls = []struct {
 	{"list_sboms/forbidden", goldenCall{"list_sboms", map[string]any{"namespace": restrictedNamespace}}},
 	{"list_sboms/limit", goldenCall{"list_sboms", map[string]any{"namespace": "kubescape", "limit": 1.0}}},
 	{"list_sboms/limit_next_page", goldenCall{"list_sboms", map[string]any{"namespace": "kubescape", "limit": 1.0, "continue": "1"}}},
+	{"list_sboms/limit_next_page_number_token", goldenCall{"list_sboms", map[string]any{"namespace": "kubescape", "limit": 1.0, "continue": 1.0}}},
 
 	{"list_sbom_packages/default", goldenCall{"list_sbom_packages", map[string]any{"namespace": "kubescape", "sbom_name": "nginx-32fdf9"}}},
 	{"list_sbom_packages/name", goldenCall{"list_sbom_packages", map[string]any{"namespace": "kubescape", "sbom_name": "nginx-32fdf9", "name": "NGINX"}}},
@@ -128,6 +129,7 @@ var goldenCalls = []struct {
 	{"list_configuration_security_scan_summaries/forbidden", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": restrictedNamespace}}},
 	{"list_configuration_security_scan_summaries/limit", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0}}},
 	{"list_configuration_security_scan_summaries/limit_next_page", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0, "continue": "1"}}},
+	{"list_configuration_security_scan_summaries/limit_next_page_number_token", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0, "continue": 1.0}}},
 	{"list_configuration_security_scan_summaries/invalid_limit", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 0.0}}},
 	{"get_container_profile/no_name", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape"}}},
 	{"get_container_profile/container_without_section", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "container": "operator"}}},
