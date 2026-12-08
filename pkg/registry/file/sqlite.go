@@ -638,6 +638,34 @@ func listMetadata(conn *sqlite.Conn, path, cont string, limit int64) ([]string, 
 	return metadataJSONs, last, nil
 }
 
+// hasMetadataAfter reports whether the list at path has a row after the rowid
+// cont, with the same filter as listMetadata and listMetadataKeys. GetList uses
+// it when a page fills its limit, so a continue token is handed out only when
+// there is something left to read.
+func hasMetadataAfter(conn *sqlite.Conn, path, cont string) (bool, error) {
+	_, _, kind, _, namespace, _ := K8sPathToKeys(path)
+	found := false
+	observeStmt("hasMetadataAfter")
+	err := sqlitex.Execute(conn,
+		`SELECT 1 FROM metadata
+				WHERE kind = :kind
+					AND (:namespace = '' OR namespace = :namespace)
+					AND rowid > :cont
+					AND is_time_series = 0
+				LIMIT 1`,
+		&sqlitex.ExecOptions{
+			Named: map[string]any{":kind": kind, ":namespace": namespace, ":cont": cont},
+			ResultFunc: func(stmt *sqlite.Stmt) error {
+				found = true
+				return nil
+			},
+		})
+	if err != nil {
+		return false, fmt.Errorf("look for more rows: %w", err)
+	}
+	return found, nil
+}
+
 func listNamespaces(conn *sqlite.Conn) ([]string, error) {
 	var namespaces []string
 	observeStmt("listNamespaces")
