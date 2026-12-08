@@ -98,16 +98,13 @@ supports them yet.
 
 ### The `http` section
 
-`spec.http` holds the rules a gateway evaluates on decrypted requests. It is
+`spec.http` holds the rules a gateway evaluates on HTTP requests. It is
 optional, and a policy without it is unchanged.
 
 | Field | Meaning |
 |---|---|
 | `default` | Required. One value each for `llm`, `mcp` and `other`: `allow`, `deny` or `audit`. `audit` lets the request through and records it. |
 | `onUnavailable` | `allow` or `deny`: what happens to covered traffic while the gateway cannot decide. Omitted means `allow`. |
-| `decrypt.exactHosts` | Hosts decrypted as written. |
-| `decrypt.hostPatterns` | Patterns decrypted once a matching name is seen on the node. |
-| `decrypt.passthrough` | Hosts never decrypted for the selected pods. |
 | `rules` | `name`, `target`, `action`, and optionally `except`, `mode`, `origin`. |
 
 A rule's `target` takes `destClass`, `host`, `llm` (`provider`, `region`,
@@ -145,12 +142,15 @@ Two things differ from the kernel sections:
   forbid `target.mcp` the same way, so a cluster on an older chart rejects a
   policy that uses it rather than widening it; deliver `mcp` rules only to
   clusters whose chart has this CRD.
-- The schema sets no defaults and accepts empty `decrypt` lists, so an object
-  reads back exactly as it was written.
+- The schema sets no defaults, so an object reads back exactly as it was
+  written.
+
+There is no list of hosts to decrypt and no passthrough list: the gateway
+decrypts all TLS of a sandboxed pod, and a pod that must go direct to a
+destination uses the gateway's bypass annotation instead.
 
 `ValidatePolicySpec` checks the same rules for typed callers, including the
-empty-string and empty-target checks. Host pattern width is not checked here;
-the consumers of the list apply their own limit.
+empty-string and empty-target checks.
 
 ## Composition and migration
 
@@ -292,11 +292,11 @@ object per node, and `metadata.name` is the node name. It has no `spec`.
 status:
   envoy: {up: true, version: "1.40.2"}
   processor: {up: true, evaluator: available}   # available | unavailable
+  nodeController: {up: true}
   overloaded: false
-  hosts: {exact: 12, learned: 3, cap: 256}
-  rejectedPatterns: ["*.amazonaws.com"]
-  passedThroughOverCap: 0
-  evictions: 0
+  names: {cached: 15, minted: 42, cap: 10000}
+  mintRateLimited: 0
+  refusedOverCap: 0
   degradedDecisions: 0
   decryptValidUntil: "2026-11-22T10:12:03Z"
   observedAt: "2026-11-22T09:12:03Z"
@@ -305,10 +305,14 @@ status:
 - The object has one writer, the gateway's node controller. It creates the
   object with no status, then writes `status` through the status subresource.
   A create request cannot set status, so an object with only metadata is valid.
-- Once `status` is present, every field is required except `envoy.version`,
-  `rejectedPatterns` and `decryptValidUntil`. `false` and `0` are written out.
+- Once `status` is present, every field is required except `envoy.version`
+  and `decryptValidUntil`. `false` and `0` are written out.
 - `processor.evaluator: unavailable` means the processor has no rule evaluator
   and passes every request.
+- `names.cached` is the number of names the node holds a certificate for now,
+  and `names.cap` the limit the node controller applies to it; `names.minted` counts every certificate minted since
+  the node controller started. `mintRateLimited` counts names the global mint
+  rate limit held back, and `refusedOverCap` names refused at the cap.
 - Nothing deletes these objects once a node is gone, and the role that writes
   them cannot. The writer sets an `ownerReference` to the `Node` when it creates
   the object (without `blockOwnerDeletion`), so garbage collection removes the
@@ -316,7 +320,7 @@ status:
   proof that the gateway is installed or healthy: check `observedAt` against a
   freshness bound of their own, and `decryptValidUntil` before relying on
   decryption.
-- `rejectedPatterns` is a set of at most 64 patterns. Counts cannot be negative.
+- Counts cannot be negative.
 - The schema cannot check that the name is a real node, or that a writer only
   touches its own node's object. RBAC decides who may write the kind at all.
 

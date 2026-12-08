@@ -54,6 +54,9 @@ type Config struct {
 	SBOMSyfts rest.Storage
 	// WorkloadConfigurationScans is the workloadconfigurationscans REST storage.
 	WorkloadConfigurationScans rest.Storage
+	// WorkloadConfigurationScanSummaries is the
+	// workloadconfigurationscansummaries REST storage.
+	WorkloadConfigurationScanSummaries rest.Storage
 	// ContainerProfiles is the containerprofiles REST storage.
 	ContainerProfiles rest.Storage
 	// CallTimeout bounds the work of one tool call.
@@ -89,6 +92,10 @@ func New(cfg Config) (*Endpoint, error) {
 	if !ok {
 		return nil, errors.New("the workloadconfigurationscans storage cannot list and get")
 	}
+	configurationScanSummaries, ok := cfg.WorkloadConfigurationScanSummaries.(listGetter)
+	if !ok {
+		return nil, errors.New("the workloadconfigurationscansummaries storage cannot list and get")
+	}
 	containerProfiles, ok := cfg.ContainerProfiles.(listGetter)
 	if !ok {
 		return nil, errors.New("the containerprofiles storage cannot list and get")
@@ -105,6 +112,7 @@ func New(cfg Config) (*Endpoint, error) {
 		vulnerabilityManifests: vulnerabilityManifests,
 		sbomSyfts:              sbomSyfts,
 		configurationScans:     configurationScans,
+		configurationSummaries: configurationScanSummaries,
 		containerProfiles:      containerProfiles,
 	})
 	e.mcp = server.NewStreamableHTTPServer(s,

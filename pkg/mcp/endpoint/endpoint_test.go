@@ -204,6 +204,42 @@ func (f *fakeScans) List(ctx context.Context, _ *metainternalversion.ListOptions
 	return &softwarecomposition.WorkloadConfigurationScanList{Items: f.items}, nil
 }
 
+// fakeSummaries stands in for the workloadconfigurationscansummaries REST
+// storage. It returns its items only for a full-spec list, as storage does.
+type fakeSummaries struct {
+	rest.TableConvertor
+	calls int
+	info  *genericapirequest.RequestInfo
+	opts  *metainternalversion.ListOptions
+	items []softwarecomposition.WorkloadConfigurationScanSummary
+}
+
+func (f *fakeSummaries) Get(_ context.Context, name string, _ *metav1.GetOptions) (runtime.Object, error) {
+	return nil, apierrors.NewNotFound(softwarecomposition.Resource("workloadconfigurationscansummaries"), name)
+}
+
+func (f *fakeSummaries) New() runtime.Object {
+	return &softwarecomposition.WorkloadConfigurationScanSummary{}
+}
+func (f *fakeSummaries) Destroy() {}
+func (f *fakeSummaries) NewList() runtime.Object {
+	return &softwarecomposition.WorkloadConfigurationScanSummaryList{}
+}
+
+func (f *fakeSummaries) List(ctx context.Context, opts *metainternalversion.ListOptions) (runtime.Object, error) {
+	f.calls++
+	f.info, _ = genericapirequest.RequestInfoFrom(ctx)
+	f.opts = opts
+	items := make([]softwarecomposition.WorkloadConfigurationScanSummary, len(f.items))
+	for i := range f.items {
+		items[i] = f.items[i]
+		if opts.ResourceVersion != softwarecomposition.ResourceVersionFullSpec {
+			items[i].Spec = softwarecomposition.WorkloadConfigurationScanSummarySpec{}
+		}
+	}
+	return &softwarecomposition.WorkloadConfigurationScanSummaryList{Items: items}, nil
+}
+
 // fakeProfiles stands in for the containerprofiles REST storage.
 type fakeProfiles struct {
 	rest.TableConvertor
@@ -241,6 +277,7 @@ type testEndpoint struct {
 	lister    *fakeLister
 	sboms     *fakeSBOMs
 	scans     *fakeScans
+	summaries *fakeSummaries
 	profiles  *fakeProfiles
 	frontCA   testCA
 	attrs     []authorizer.Attributes
@@ -249,7 +286,8 @@ type testEndpoint struct {
 
 // newTestEndpoint returns an endpoint whose authorizer allows only
 // "list" and "get" on vulnerabilitymanifests, sbomsyfts,
-// workloadconfigurationscans and containerprofiles in allowedNS. opts change
+// workloadconfigurationscans, workloadconfigurationscansummaries and
+// containerprofiles in allowedNS. opts change
 // its configuration.
 func newTestEndpoint(t *testing.T, allowedNS string, opts ...func(*Config)) *testEndpoint {
 	t.Helper()
@@ -274,6 +312,12 @@ func newTestEndpoint(t *testing.T, allowedNS string, opts ...func(*Config)) *tes
 				"C-0017": {ControlID: "C-0017", Severity: softwarecomposition.ControlSeverity{Severity: "Low"}, Status: softwarecomposition.ScannedControlStatus{Status: "failed"}},
 			}}},
 	}}
+	te.summaries = &fakeSummaries{items: []softwarecomposition.WorkloadConfigurationScanSummary{
+		{ObjectMeta: metav1.ObjectMeta{Namespace: allowedNS, Name: "deployment-web"},
+			Spec: softwarecomposition.WorkloadConfigurationScanSummarySpec{Controls: map[string]softwarecomposition.ScannedControlSummary{
+				"C-0017": {ControlID: "C-0017", Severity: softwarecomposition.ControlSeverity{Severity: "Low"}, Status: softwarecomposition.ScannedControlStatus{Status: "failed"}},
+			}}},
+	}}
 	te.profiles = &fakeProfiles{items: []softwarecomposition.ContainerProfile{
 		{ObjectMeta: metav1.ObjectMeta{Namespace: allowedNS, Name: "replicaset-web-7d4b9c-nginx"},
 			Spec: softwarecomposition.ContainerProfileSpec{Syscalls: []string{"accept4"}}},
@@ -289,18 +333,19 @@ func newTestEndpoint(t *testing.T, allowedNS string, opts ...func(*Config)) *tes
 		},
 		Authorizer: authorizer.AuthorizerFunc(func(_ context.Context, a authorizer.Attributes) (authorizer.Decision, string, error) {
 			te.attrs = append(te.attrs, a)
-			if (a.GetVerb() == "list" || a.GetVerb() == "get") && (a.GetResource() == "vulnerabilitymanifests" || a.GetResource() == "sbomsyfts" || a.GetResource() == "workloadconfigurationscans" || a.GetResource() == "containerprofiles") && a.GetNamespace() == te.allowedNS {
+			if (a.GetVerb() == "list" || a.GetVerb() == "get") && (a.GetResource() == "vulnerabilitymanifests" || a.GetResource() == "sbomsyfts" || a.GetResource() == "workloadconfigurationscans" || a.GetResource() == "workloadconfigurationscansummaries" || a.GetResource() == "containerprofiles") && a.GetNamespace() == te.allowedNS {
 				return authorizer.DecisionAllow, "", nil
 			}
 			return authorizer.DecisionNoOpinion, "", nil
 		}),
-		Scheme:                     scheme,
-		VulnerabilityManifests:     te.lister,
-		SBOMSyfts:                  te.sboms,
-		WorkloadConfigurationScans: te.scans,
-		ContainerProfiles:          te.profiles,
-		CallTimeout:                20 * time.Second,
-		MaxResponseBytes:           256 << 10,
+		Scheme:                             scheme,
+		VulnerabilityManifests:             te.lister,
+		SBOMSyfts:                          te.sboms,
+		WorkloadConfigurationScans:         te.scans,
+		WorkloadConfigurationScanSummaries: te.summaries,
+		ContainerProfiles:                  te.profiles,
+		CallTimeout:                        20 * time.Second,
+		MaxResponseBytes:                   256 << 10,
 	}
 	for _, opt := range opts {
 		opt(&cfg)
@@ -742,4 +787,35 @@ func TestAFailedAccessCheckIsNotACacheHit(t *testing.T) {
 	assert.Zero(t, sent.Load(), "no review was sent")
 	assert.Equal(t, hits, count("hit"), "the cache did not answer")
 	assert.Equal(t, misses+1, count("miss"))
+}
+
+func TestConfigurationScanSummaryReadsAreCheckedForTheCaller(t *testing.T) {
+	te := newTestEndpoint(t, "kubescape")
+	cert := te.frontCA.clientCert(t, frontProxyName)
+	call := func(args string) string {
+		return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_configuration_security_scan_summaries","arguments":` + args + `}}`
+	}
+
+	// Checked as "kubectl get workloadconfigurationscansummaries -n kubescape",
+	// and read with the full spec, since a plain list has no controls.
+	text, isError := toolResult(t, te.call(t, "kagent", cert, agent, call(`{"namespace":"kubescape"}`)))
+	require.False(t, isError, text)
+	assert.Contains(t, text, `"failed_controls":[{"id":"C-0017","severity":"Low"}]`)
+	require.Len(t, te.attrs, 1)
+	assert.Equal(t, []any{"list", "workloadconfigurationscansummaries", "kubescape", ""},
+		[]any{te.attrs[0].GetVerb(), te.attrs[0].GetResource(), te.attrs[0].GetNamespace(), te.attrs[0].GetName()})
+	require.NotNil(t, te.summaries.info)
+	assert.Equal(t, []string{"list", "workloadconfigurationscansummaries", "kubescape"},
+		[]string{te.summaries.info.Verb, te.summaries.info.Resource, te.summaries.info.Namespace})
+	assert.Equal(t, softwarecomposition.ResourceVersionFullSpec, te.summaries.opts.ResourceVersion)
+	assert.Equal(t, int64(100), te.summaries.opts.Limit)
+
+	// Denied in the path namespace: RBAC_DENIED and nothing is read.
+	text, isError = toolResult(t, te.call(t, "kagent", cert, agent, call(`{}`)))
+	require.True(t, isError)
+	var toolErr tools.ToolError
+	require.NoError(t, json.Unmarshal([]byte(text), &toolErr))
+	assert.Equal(t, tools.ErrCodeRBACDenied, toolErr.Code)
+	assert.Contains(t, toolErr.Message, `cannot list resource "workloadconfigurationscansummaries"`)
+	assert.Equal(t, 1, te.summaries.calls)
 }

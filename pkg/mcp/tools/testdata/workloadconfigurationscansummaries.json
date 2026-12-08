@@ -1,0 +1,1874 @@
+[
+  {
+    "metadata": {
+      "name": "deployment-cache",
+      "namespace": "default",
+      "labels": {
+        "kubescape.io/workload-api-group": "apps",
+        "kubescape.io/workload-api-version": "v1",
+        "kubescape.io/workload-kind": "Deployment",
+        "kubescape.io/workload-name": "cache",
+        "kubescape.io/workload-namespace": "default"
+      },
+      "annotations": {
+        "kubescape.io/wlid": "wlid://cluster-kind/namespace-default/deployment-cache"
+      }
+    },
+    "spec": {
+      "controls": {
+        "C-0001": {
+          "controlID": "C-0001",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "Control configurations are empty (docs: https://kubescape.io/docs/frameworks-and-controls/configuring-controls)",
+            "status": "skipped",
+            "subStatus": "configuration"
+          }
+        },
+        "C-0004": {
+          "controlID": "C-0004",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0009": {
+          "controlID": "C-0009",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0012": {
+          "controlID": "C-0012",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0013": {
+          "controlID": "C-0013",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0014": {
+          "controlID": "C-0014",
+          "severity": {
+            "scoreFactor": 2,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0016": {
+          "controlID": "C-0016",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0017": {
+          "controlID": "C-0017",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0018": {
+          "controlID": "C-0018",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0020": {
+          "controlID": "C-0020",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0030": {
+          "controlID": "C-0030",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0034": {
+          "controlID": "C-0034",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0038": {
+          "controlID": "C-0038",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0041": {
+          "controlID": "C-0041",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0044": {
+          "controlID": "C-0044",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0045": {
+          "controlID": "C-0045",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0046": {
+          "controlID": "C-0046",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0048": {
+          "controlID": "C-0048",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0050": {
+          "controlID": "C-0050",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0055": {
+          "controlID": "C-0055",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0056": {
+          "controlID": "C-0056",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0057": {
+          "controlID": "C-0057",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0061": {
+          "controlID": "C-0061",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0062": {
+          "controlID": "C-0062",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0074": {
+          "controlID": "C-0074",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0075": {
+          "controlID": "C-0075",
+          "severity": {
+            "scoreFactor": 2,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0076": {
+          "controlID": "C-0076",
+          "severity": {
+            "scoreFactor": 2,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0077": {
+          "controlID": "C-0077",
+          "severity": {
+            "scoreFactor": 2,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0078": {
+          "controlID": "C-0078",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "Control configurations are empty (docs: https://kubescape.io/docs/frameworks-and-controls/configuring-controls)",
+            "status": "skipped",
+            "subStatus": "configuration"
+          }
+        },
+        "C-0190": {
+          "controlID": "C-0190",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0207": {
+          "controlID": "C-0207",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0210": {
+          "controlID": "C-0210",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0211": {
+          "controlID": "C-0211",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0212": {
+          "controlID": "C-0212",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0234": {
+          "controlID": "C-0234",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0236": {
+          "controlID": "C-0236",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0237": {
+          "controlID": "C-0237",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0255": {
+          "controlID": "C-0255",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0256": {
+          "controlID": "C-0256",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0257": {
+          "controlID": "C-0257",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0258": {
+          "controlID": "C-0258",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0259": {
+          "controlID": "C-0259",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0260": {
+          "controlID": "C-0260",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0261": {
+          "controlID": "C-0261",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0266": {
+          "controlID": "C-0266",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0267": {
+          "controlID": "C-0267",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0268": {
+          "controlID": "C-0268",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0269": {
+          "controlID": "C-0269",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0270": {
+          "controlID": "C-0270",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0271": {
+          "controlID": "C-0271",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0272": {
+          "controlID": "C-0272",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0274": {
+          "controlID": "C-0274",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0275": {
+          "controlID": "C-0275",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0276": {
+          "controlID": "C-0276",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0292": {
+          "controlID": "C-0292",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0293": {
+          "controlID": "C-0293",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0294": {
+          "controlID": "C-0294",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0295": {
+          "controlID": "C-0295",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0296": {
+          "controlID": "C-0296",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0299": {
+          "controlID": "C-0299",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0300": {
+          "controlID": "C-0300",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0305": {
+          "controlID": "C-0305",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0306": {
+          "controlID": "C-0306",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "Control configurations are empty (docs: https://kubescape.io/docs/frameworks-and-controls/configuring-controls)",
+            "status": "skipped",
+            "subStatus": "configuration"
+          }
+        },
+        "C-0307": {
+          "controlID": "C-0307",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        }
+      },
+      "severities": {
+        "critical": 0,
+        "high": 9,
+        "low": 5,
+        "medium": 10,
+        "unknown": 0
+      }
+    }
+  },
+  {
+    "metadata": {
+      "name": "deployment-web",
+      "namespace": "default",
+      "labels": {
+        "kubescape.io/workload-api-group": "apps",
+        "kubescape.io/workload-api-version": "v1",
+        "kubescape.io/workload-kind": "Deployment",
+        "kubescape.io/workload-name": "web",
+        "kubescape.io/workload-namespace": "default"
+      },
+      "annotations": {
+        "kubescape.io/wlid": "wlid://cluster-kind/namespace-default/deployment-web"
+      }
+    },
+    "spec": {
+      "controls": {
+        "C-0001": {
+          "controlID": "C-0001",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "Control configurations are empty (docs: https://kubescape.io/docs/frameworks-and-controls/configuring-controls)",
+            "status": "skipped",
+            "subStatus": "configuration"
+          }
+        },
+        "C-0004": {
+          "controlID": "C-0004",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0009": {
+          "controlID": "C-0009",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0012": {
+          "controlID": "C-0012",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0013": {
+          "controlID": "C-0013",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0014": {
+          "controlID": "C-0014",
+          "severity": {
+            "scoreFactor": 2,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0016": {
+          "controlID": "C-0016",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0017": {
+          "controlID": "C-0017",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0018": {
+          "controlID": "C-0018",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0020": {
+          "controlID": "C-0020",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0030": {
+          "controlID": "C-0030",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0034": {
+          "controlID": "C-0034",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0038": {
+          "controlID": "C-0038",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0041": {
+          "controlID": "C-0041",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0044": {
+          "controlID": "C-0044",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0045": {
+          "controlID": "C-0045",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0046": {
+          "controlID": "C-0046",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0048": {
+          "controlID": "C-0048",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0050": {
+          "controlID": "C-0050",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0055": {
+          "controlID": "C-0055",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0056": {
+          "controlID": "C-0056",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0057": {
+          "controlID": "C-0057",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0061": {
+          "controlID": "C-0061",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0062": {
+          "controlID": "C-0062",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0074": {
+          "controlID": "C-0074",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0075": {
+          "controlID": "C-0075",
+          "severity": {
+            "scoreFactor": 2,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0076": {
+          "controlID": "C-0076",
+          "severity": {
+            "scoreFactor": 2,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0077": {
+          "controlID": "C-0077",
+          "severity": {
+            "scoreFactor": 2,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0078": {
+          "controlID": "C-0078",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "Control configurations are empty (docs: https://kubescape.io/docs/frameworks-and-controls/configuring-controls)",
+            "status": "skipped",
+            "subStatus": "configuration"
+          }
+        },
+        "C-0190": {
+          "controlID": "C-0190",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0207": {
+          "controlID": "C-0207",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0210": {
+          "controlID": "C-0210",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0211": {
+          "controlID": "C-0211",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0212": {
+          "controlID": "C-0212",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0234": {
+          "controlID": "C-0234",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0236": {
+          "controlID": "C-0236",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0237": {
+          "controlID": "C-0237",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0255": {
+          "controlID": "C-0255",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0256": {
+          "controlID": "C-0256",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0257": {
+          "controlID": "C-0257",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0258": {
+          "controlID": "C-0258",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0259": {
+          "controlID": "C-0259",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0260": {
+          "controlID": "C-0260",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0261": {
+          "controlID": "C-0261",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0266": {
+          "controlID": "C-0266",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0267": {
+          "controlID": "C-0267",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0268": {
+          "controlID": "C-0268",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0269": {
+          "controlID": "C-0269",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0270": {
+          "controlID": "C-0270",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0271": {
+          "controlID": "C-0271",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0272": {
+          "controlID": "C-0272",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0274": {
+          "controlID": "C-0274",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0275": {
+          "controlID": "C-0275",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0276": {
+          "controlID": "C-0276",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0292": {
+          "controlID": "C-0292",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0293": {
+          "controlID": "C-0293",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0294": {
+          "controlID": "C-0294",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0295": {
+          "controlID": "C-0295",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0296": {
+          "controlID": "C-0296",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0299": {
+          "controlID": "C-0299",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0300": {
+          "controlID": "C-0300",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0305": {
+          "controlID": "C-0305",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0306": {
+          "controlID": "C-0306",
+          "severity": {
+            "scoreFactor": 3,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "Control configurations are empty (docs: https://kubescape.io/docs/frameworks-and-controls/configuring-controls)",
+            "status": "skipped",
+            "subStatus": "configuration"
+          }
+        },
+        "C-0307": {
+          "controlID": "C-0307",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        }
+      },
+      "severities": {
+        "critical": 0,
+        "high": 9,
+        "low": 5,
+        "medium": 10,
+        "unknown": 0
+      }
+    }
+  },
+  {
+    "metadata": {
+      "name": "serviceaccount-local-path-provisioner-service-account-clusterrole-local-path-provisioner-role-clusterrolebinding-local-path-provisioner-bind",
+      "namespace": "kubescape",
+      "labels": {
+        "kubescape.io/clusterrole-name": "local-path-provisioner-role",
+        "kubescape.io/clusterrolebinding-name": "local-path-provisioner-bind",
+        "kubescape.io/rbac-resource": "true",
+        "kubescape.io/workload-api-group": "",
+        "kubescape.io/workload-api-version": "",
+        "kubescape.io/workload-kind": "ServiceAccount",
+        "kubescape.io/workload-name": "local-path-provisioner-service-account",
+        "kubescape.io/workload-namespace": "local-path-storage"
+      },
+      "annotations": {
+        "kubescape.io/wlid": "wlid://cluster-kind/namespace-/clusterrolebinding-local-path-provisioner-bind"
+      }
+    },
+    "spec": {
+      "controls": {
+        "C-0002": {
+          "controlID": "C-0002",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0007": {
+          "controlID": "C-0007",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0014": {
+          "controlID": "C-0014",
+          "severity": {
+            "scoreFactor": 2,
+            "severity": "Low"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0015": {
+          "controlID": "C-0015",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0031": {
+          "controlID": "C-0031",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0035": {
+          "controlID": "C-0035",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0037": {
+          "controlID": "C-0037",
+          "severity": {
+            "scoreFactor": 4,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0053": {
+          "controlID": "C-0053",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0063": {
+          "controlID": "C-0063",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0065": {
+          "controlID": "C-0065",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0185": {
+          "controlID": "C-0185",
+          "severity": {
+            "scoreFactor": 8,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0186": {
+          "controlID": "C-0186",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0187": {
+          "controlID": "C-0187",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0188": {
+          "controlID": "C-0188",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0191": {
+          "controlID": "C-0191",
+          "severity": {
+            "scoreFactor": 6,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0265": {
+          "controlID": "C-0265",
+          "severity": {
+            "scoreFactor": 7,
+            "severity": "High"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0278": {
+          "controlID": "C-0278",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "failed",
+            "subStatus": ""
+          }
+        },
+        "C-0279": {
+          "controlID": "C-0279",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0280": {
+          "controlID": "C-0280",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0281": {
+          "controlID": "C-0281",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        },
+        "C-0282": {
+          "controlID": "C-0282",
+          "severity": {
+            "scoreFactor": 5,
+            "severity": "Medium"
+          },
+          "status": {
+            "info": "",
+            "status": "passed",
+            "subStatus": ""
+          }
+        }
+      },
+      "severities": {
+        "critical": 0,
+        "high": 0,
+        "low": 0,
+        "medium": 2,
+        "unknown": 0
+      }
+    }
+  }
+]

@@ -55,7 +55,7 @@ func TestLoadConfig(t *testing.T) {
 					"openvulnerabilityexchangecontainers": {
 						QueueLength:   50,
 						WorkerCount:   1,
-						MaxObjectSize: 500000,
+						MaxObjectSize: 10000000,
 					},
 					"sbomsyftfiltereds": {
 						QueueLength:   50,

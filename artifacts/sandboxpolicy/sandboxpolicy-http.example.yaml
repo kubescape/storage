@@ -12,14 +12,6 @@ spec:
   http:
     default: {llm: deny, mcp: deny, other: audit}
     onUnavailable: allow
-    decrypt:
-      exactHosts:
-        - api.anthropic.com
-        - bedrock-runtime.us-east-1.amazonaws.com
-        - mcp.example.com
-      hostPatterns:
-        - "*.openai.azure.com"
-      passthrough: []
     rules:
       - name: approvedModelProviders/http-confine
         target: {destClass: [modelProvider]}

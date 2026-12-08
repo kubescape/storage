@@ -1,0 +1,114 @@
+{
+  "call": {
+    "name": "list_configuration_security_scan_summaries",
+    "arguments": {
+      "min_severity": "High",
+      "namespace": "default"
+    }
+  },
+  "isError": false,
+  "response": {
+    "summaries": [
+      {
+        "namespace": "default",
+        "manifest_name": "deployment-cache",
+        "kind": "Deployment",
+        "name": "cache",
+        "workload_namespace": "default",
+        "failed_controls": [
+          {
+            "id": "C-0004",
+            "severity": "High"
+          },
+          {
+            "id": "C-0009",
+            "severity": "High"
+          },
+          {
+            "id": "C-0050",
+            "severity": "High"
+          },
+          {
+            "id": "C-0211",
+            "severity": "High"
+          },
+          {
+            "id": "C-0236",
+            "severity": "High"
+          },
+          {
+            "id": "C-0237",
+            "severity": "High"
+          },
+          {
+            "id": "C-0261",
+            "severity": "High"
+          },
+          {
+            "id": "C-0270",
+            "severity": "High"
+          },
+          {
+            "id": "C-0271",
+            "severity": "High"
+          }
+        ],
+        "status_counts": {
+          "failed": 24,
+          "passed": 37,
+          "skipped": 3
+        }
+      },
+      {
+        "namespace": "default",
+        "manifest_name": "deployment-web",
+        "kind": "Deployment",
+        "name": "web",
+        "workload_namespace": "default",
+        "failed_controls": [
+          {
+            "id": "C-0004",
+            "severity": "High"
+          },
+          {
+            "id": "C-0009",
+            "severity": "High"
+          },
+          {
+            "id": "C-0050",
+            "severity": "High"
+          },
+          {
+            "id": "C-0211",
+            "severity": "High"
+          },
+          {
+            "id": "C-0236",
+            "severity": "High"
+          },
+          {
+            "id": "C-0237",
+            "severity": "High"
+          },
+          {
+            "id": "C-0261",
+            "severity": "High"
+          },
+          {
+            "id": "C-0270",
+            "severity": "High"
+          },
+          {
+            "id": "C-0271",
+            "severity": "High"
+          }
+        ],
+        "status_counts": {
+          "failed": 24,
+          "passed": 37,
+          "skipped": 3
+        }
+      }
+    ]
+  }
+}

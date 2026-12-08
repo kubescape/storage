@@ -60,6 +60,8 @@ var goldenCalls = []struct {
 	{"list_vulnerabilities_in_manifest/high_fixable", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "nginx-32fdf9", "min_severity": "High", "fixable_only": true}}},
 	{"list_vulnerabilities_in_manifest/details", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "nginx-32fdf9", "include_details": true, "limit": 1}}},
 	{"list_vulnerabilities_in_manifest/second_page", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "nginx-32fdf9", "limit": 3, "offset": 3}}},
+	{"list_vulnerabilities_in_manifest/narrow_on_top_of_filters", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "nginx-32fdf9", "min_severity": "High", "limit": 1.0}}},
+	{"list_vulnerabilities_in_manifest/truncated_nothing_to_narrow", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "nginx-32fdf9", "min_severity": "Critical", "fixable_only": true, "limit": 1.0}}},
 	{"list_vulnerabilities_in_manifest/workload", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": "kubescape", "manifest_name": "deployment-web-nginx-8b1f2c"}}},
 	{"list_vulnerabilities_in_manifest/not_found", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"manifest_name": "nginx-32fdf9"}}},
 	{"list_vulnerabilities_in_manifest/forbidden", goldenCall{"list_vulnerabilities_in_manifest", map[string]any{"namespace": restrictedNamespace, "manifest_name": "redis-a1c3e5"}}},
@@ -75,6 +77,7 @@ var goldenCalls = []struct {
 	{"list_sboms/forbidden", goldenCall{"list_sboms", map[string]any{"namespace": restrictedNamespace}}},
 	{"list_sboms/limit", goldenCall{"list_sboms", map[string]any{"namespace": "kubescape", "limit": 1.0}}},
 	{"list_sboms/limit_next_page", goldenCall{"list_sboms", map[string]any{"namespace": "kubescape", "limit": 1.0, "continue": "1"}}},
+	{"list_sboms/limit_next_page_number_token", goldenCall{"list_sboms", map[string]any{"namespace": "kubescape", "limit": 1.0, "continue": 1.0}}},
 
 	{"list_sbom_packages/default", goldenCall{"list_sbom_packages", map[string]any{"namespace": "kubescape", "sbom_name": "nginx-32fdf9"}}},
 	{"list_sbom_packages/name", goldenCall{"list_sbom_packages", map[string]any{"namespace": "kubescape", "sbom_name": "nginx-32fdf9", "name": "NGINX"}}},
@@ -117,6 +120,17 @@ var goldenCalls = []struct {
 	{"get_container_profile/unknown_section", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "section": "files"}}},
 	{"get_container_profile/not_found", goldenCall{"get_container_profile", map[string]any{"profile_name": "replicaset-operator-55df98fc6d"}}},
 	{"get_container_profile/forbidden", goldenCall{"get_container_profile", map[string]any{"namespace": restrictedNamespace, "profile_name": "replicaset-operator-55df98fc6d"}}},
+	{"list_configuration_security_scan_summaries/default", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default"}}},
+	{"list_configuration_security_scan_summaries/rbac", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "kubescape"}}},
+	{"list_configuration_security_scan_summaries/high", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "min_severity": "High"}}},
+	{"list_configuration_security_scan_summaries/critical_none", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "min_severity": "Critical"}}},
+	{"list_configuration_security_scan_summaries/invalid_severity", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "min_severity": "Negligible"}}},
+	{"list_configuration_security_scan_summaries/path_namespace", goldenCall{"list_configuration_security_scan_summaries", map[string]any{}}},
+	{"list_configuration_security_scan_summaries/forbidden", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": restrictedNamespace}}},
+	{"list_configuration_security_scan_summaries/limit", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0}}},
+	{"list_configuration_security_scan_summaries/limit_next_page", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0, "continue": "1"}}},
+	{"list_configuration_security_scan_summaries/limit_next_page_number_token", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 1.0, "continue": 1.0}}},
+	{"list_configuration_security_scan_summaries/invalid_limit", goldenCall{"list_configuration_security_scan_summaries", map[string]any{"namespace": "default", "limit": 0.0}}},
 	{"get_container_profile/no_name", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape"}}},
 	{"get_container_profile/container_without_section", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "container": "operator"}}},
 	{"get_container_profile/container_of_learned_profile", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "section": "execs", "container": "operator"}}},
@@ -135,6 +149,9 @@ func goldenServer(t *testing.T, opts ...Option) *server.MCPServer {
 	b, err = os.ReadFile(filepath.Join("testdata", "workloadconfigurationscans.json"))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(b, &r.scans))
+	b, err = os.ReadFile(filepath.Join("testdata", "workloadconfigurationscansummaries.json"))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(b, &r.summaries))
 	b, err = os.ReadFile(filepath.Join("testdata", "containerprofiles.json"))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(b, &r.profiles))

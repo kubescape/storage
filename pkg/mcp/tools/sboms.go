@@ -82,7 +82,7 @@ func listSBOMs(r Reader) server.ToolHandlerFunc {
 		if namespace == "" {
 			namespace = defaultNamespace(ctx)
 		}
-		continueToken, toolErr := stringArg(args, "continue")
+		continueToken, toolErr := continueArg(args)
 		if toolErr != nil {
 			return toolErr, nil
 		}

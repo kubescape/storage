@@ -222,8 +222,6 @@ func identitySection() schema {
 // are kept as forbidden properties so admission rejects them; pruning them
 // would silently widen the rule.
 func httpSection() schema {
-	hosts := stringList()
-	hosts.MinItems = nil
 	llm := object(map[string]schema{"provider": stringList(), "region": stringList(), "account": stringList(), "model": stringList()})
 	mcp := object(map[string]schema{"server": stringList(), "method": stringList()})
 	target := object(map[string]schema{
@@ -252,7 +250,6 @@ func httpSection() schema {
 	return object(map[string]schema{
 		"default":       object(map[string]schema{"llm": defaultAction, "mcp": defaultAction, "other": defaultAction}, "llm", "mcp", "other"),
 		"onUnavailable": enumeration("allow", "deny"),
-		"decrypt":       object(map[string]schema{"exactHosts": hosts, "hostPatterns": hosts, "passthrough": hosts}),
 		// The list map makes rule names unique within this section only.
 		"rules": listMap(rule, "name"),
 	}, "default")
@@ -357,18 +354,16 @@ func nodeStatus() schema {
 }
 
 func gatewayNodeStatus() schema {
-	patterns := array(boundedText(sandbox.MaxReferenceNameLength))
-	patterns.MinItems = nil
-	patterns.MaxItems = int64ptr(sandbox.MaxStatusRejectedPatterns)
-	patterns.XListType = stringptr("set")
+	names := object(map[string]schema{"cached": nonnegative(), "minted": nonnegative(), "cap": nonnegative()}, "cached", "minted", "cap")
 	return object(map[string]schema{
-		"envoy":            object(map[string]schema{"up": boolean(), "version": boundedText(64)}, "up"),
-		"processor":        object(map[string]schema{"up": boolean(), "evaluator": enumeration("available", "unavailable")}, "up", "evaluator"),
-		"overloaded":       boolean(),
-		"hosts":            object(map[string]schema{"exact": nonnegative(), "learned": nonnegative(), "cap": nonnegative()}, "exact", "learned", "cap"),
-		"rejectedPatterns": patterns, "passedThroughOverCap": nonnegative(), "evictions": nonnegative(), "degradedDecisions": nonnegative(),
+		"envoy":           object(map[string]schema{"up": boolean(), "version": boundedText(64)}, "up"),
+		"processor":       object(map[string]schema{"up": boolean(), "evaluator": enumeration("available", "unavailable")}, "up", "evaluator"),
+		"nodeController":  object(map[string]schema{"up": boolean()}, "up"),
+		"overloaded":      boolean(),
+		"names":           names,
+		"mintRateLimited": nonnegative(), "refusedOverCap": nonnegative(), "degradedDecisions": nonnegative(),
 		"decryptValidUntil": timestamp(), "observedAt": timestamp(),
-	}, "envoy", "processor", "overloaded", "hosts", "passedThroughOverCap", "evictions", "degradedDecisions", "observedAt")
+	}, "envoy", "processor", "nodeController", "overloaded", "names", "mintRateLimited", "refusedOverCap", "degradedDecisions", "observedAt")
 }
 
 // Definitions returns fresh CRDs in a stable order. Policy status uses a

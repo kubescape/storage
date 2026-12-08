@@ -1,0 +1,13 @@
+{
+  "call": {
+    "name": "list_configuration_security_scan_summaries",
+    "arguments": {
+      "min_severity": "Critical",
+      "namespace": "default"
+    }
+  },
+  "isError": false,
+  "response": {
+    "summaries": []
+  }
+}

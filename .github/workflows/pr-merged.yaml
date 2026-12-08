@@ -49,5 +49,5 @@ jobs:
                       ]'
       COSIGN: true
       HELM_E2E_TEST: true
-      FORCE: true
+      FORCE: ${{ github.event_name == 'workflow_dispatch' }}
     secrets: inherit

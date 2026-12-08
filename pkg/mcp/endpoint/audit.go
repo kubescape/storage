@@ -114,7 +114,7 @@ func audit(next server.ToolHandlerFunc) server.ToolHandlerFunc {
 		rec.logged = true
 		rec.mu.Unlock()
 		duration, size, result := time.Since(start), resultBytes(res), resultCode(res, err)
-		metrics.ObserveMCPToolCall(req.Params.Name, result, duration, size)
+		metrics.ObserveMCPToolCall(req.Params.Name, result, duration, size, resultTruncated(res))
 		auditLog("mcp tool call",
 			helpers.String("user", userName),
 			helpers.Interface("groups", groups),
@@ -126,6 +126,29 @@ func audit(next server.ToolHandlerFunc) server.ToolHandlerFunc {
 			helpers.String("result", result))
 		return res, err
 	}
+}
+
+// resultTruncated reports whether a tool's answer holds only part of the
+// result: the paged tools set "truncated", the list tools give a "continue"
+// token for the next page. An error is not a partial answer.
+func resultTruncated(res *mcp.CallToolResult) bool {
+	if res == nil || res.IsError {
+		return false
+	}
+	for _, c := range res.Content {
+		t, ok := c.(mcp.TextContent)
+		if !ok {
+			continue
+		}
+		var answer struct {
+			Truncated bool   `json:"truncated"`
+			Continue  string `json:"continue"`
+		}
+		if json.Unmarshal([]byte(t.Text), &answer) == nil && (answer.Truncated || answer.Continue != "") {
+			return true
+		}
+	}
+	return false
 }
 
 func resultBytes(res *mcp.CallToolResult) int {

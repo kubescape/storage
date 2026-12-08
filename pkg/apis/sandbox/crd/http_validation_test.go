@@ -29,7 +29,7 @@ func readExample(t *testing.T, name string) string {
 }
 
 // The API server prunes before it validates. The example must come out of
-// pruning exactly as written, including its empty passthrough list.
+// pruning exactly as written.
 func TestKubernetesHTTPExample(t *testing.T) {
 	data := readExample(t, "sandboxpolicy-http.example.yaml")
 	object := decode(t, data)
@@ -38,10 +38,6 @@ func TestKubernetesHTTPExample(t *testing.T) {
 	}
 	if !reflect.DeepEqual(object, decode(t, data)) {
 		t.Fatal("pruning changed the example")
-	}
-	passthrough, ok := object["spec"].(map[string]any)["http"].(map[string]any)["decrypt"].(map[string]any)["passthrough"].([]any)
-	if !ok || len(passthrough) != 0 {
-		t.Fatalf("empty passthrough list not kept: %v", passthrough)
 	}
 	cluster := strings.Replace(data, "kind: SandboxPolicy", "kind: ClusterSandboxPolicy", 1)
 	cluster = strings.Replace(cluster, "    podSelector:\n", "    namespaceSelector: {}\n    podSelector:\n", 1)
@@ -83,7 +79,6 @@ func TestKubernetesHTTPInvalid(t *testing.T) {
 		{"rule-with-empty-target", "{" + d + ", rules: [{name: a, target: {}, action: allow}]}"},
 		{"rule-with-only-unknown-predicate", "{" + d + ", rules: [{name: a, target: {dnsName: [api.github.com]}, action: allow}]}"},
 		{"rule-with-empty-llm", "{" + d + ", rules: [{name: a, target: {llm: {}}, action: allow}]}"},
-		{"empty-host-entry", "{" + d + ", decrypt: {exactHosts: [\"\"]}}"},
 		{"empty-target-list", "{" + d + ", rules: [{name: a, target: {host: []}, action: deny}]}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,6 +86,17 @@ func TestKubernetesHTTPInvalid(t *testing.T) {
 				t.Fatal("invalid http section accepted")
 			}
 		})
+	}
+}
+
+// A decrypt list from an older writer is pruned: every host is decrypted now.
+func TestKubernetesHTTPDecryptPruned(t *testing.T) {
+	object := decode(t, httpBase+"  http: {default: {llm: deny, mcp: deny, other: audit}, decrypt: {exactHosts: [api.anthropic.com]}}\n")
+	if errs := validate(t, Definitions()[0], object); len(errs) != 0 {
+		t.Fatal(errs.ToAggregate())
+	}
+	if _, ok := object["spec"].(map[string]any)["http"].(map[string]any)["decrypt"]; ok {
+		t.Fatal("decrypt was not pruned")
 	}
 }
 
@@ -247,20 +253,12 @@ func TestKubernetesGatewayNodeStatus(t *testing.T) {
 		mutate(o["status"].(map[string]any))
 		return o
 	}
-	patterns := func(n int) []any {
-		list := make([]any, n)
-		for i := range list {
-			list[i] = fmt.Sprintf("*.p%d.example.com", i)
-		}
-		return list
-	}
 	for name, o := range map[string]map[string]any{
 		// The writer creates the object empty, then updates its status.
 		"metadata only":          decode(t, "apiVersion: kubescape.io/v1alpha1\nkind: SandboxGatewayNodeStatus\nmetadata: {name: node-1}\n"),
 		"evaluator unavailable":  status(func(s map[string]any) { s["processor"] = map[string]any{"up": false, "evaluator": "unavailable"} }),
 		"envoy down, no version": status(func(s map[string]any) { s["envoy"] = map[string]any{"up": false} }),
 		"no decryptValidUntil":   status(func(s map[string]any) { delete(s, "decryptValidUntil") }),
-		"64 rejected patterns":   status(func(s map[string]any) { s["rejectedPatterns"] = patterns(64) }),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if errs := validate(t, definition, o); len(errs) != 0 {
@@ -272,14 +270,14 @@ func TestKubernetesGatewayNodeStatus(t *testing.T) {
 		"unknown evaluator":    func(s map[string]any) { s["processor"].(map[string]any)["evaluator"] = "maybe" },
 		"missing evaluator":    func(s map[string]any) { delete(s["processor"].(map[string]any), "evaluator") },
 		"missing envoy up":     func(s map[string]any) { delete(s["envoy"].(map[string]any), "up") },
-		"negative host count":  func(s map[string]any) { s["hosts"].(map[string]any)["exact"] = int64(-1) },
-		"missing host cap":     func(s map[string]any) { delete(s["hosts"].(map[string]any), "cap") },
+		"negative name count":  func(s map[string]any) { s["names"].(map[string]any)["minted"] = int64(-1) },
+		"missing name cap":     func(s map[string]any) { delete(s["names"].(map[string]any), "cap") },
+		"missing controller":   func(s map[string]any) { delete(s, "nodeController") },
+		"missing rate limited": func(s map[string]any) { delete(s, "mintRateLimited") },
+		"missing over cap":     func(s map[string]any) { delete(s, "refusedOverCap") },
 		"missing observedAt":   func(s map[string]any) { delete(s, "observedAt") },
 		"missing overloaded":   func(s map[string]any) { delete(s, "overloaded") },
-		"missing evictions":    func(s map[string]any) { delete(s, "evictions") },
 		"negative counter":     func(s map[string]any) { s["degradedDecisions"] = int64(-1) },
-		"65 rejected patterns": func(s map[string]any) { s["rejectedPatterns"] = patterns(65) },
-		"duplicate pattern":    func(s map[string]any) { s["rejectedPatterns"] = []any{"*.a.com", "*.a.com"} },
 		"bad timestamp":        func(s map[string]any) { s["decryptValidUntil"] = "tomorrow" },
 	} {
 		t.Run(name, func(t *testing.T) {

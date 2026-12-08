@@ -49,7 +49,7 @@ The chart creates two ClusterRoles for this:
 
 | ClusterRole | Grants |
 |---|---|
-| `kubescape-mcp-reader` | `create`, `get` on `mcpservers/mcp`; `get`, `list` on `vulnerabilitymanifests` and `workloadconfigurationscans` |
+| `kubescape-mcp-reader` | `create`, `get` on `mcpservers/mcp`; `get`, `list` on `vulnerabilitymanifests`, `workloadconfigurationscans` and `workloadconfigurationscansummaries` |
 | `kubescape-mcp-runtime-reader` | `get`, `list` on `containerprofiles` and `sbomsyfts` (runtime behaviour and full package inventories, so bound separately) |
 
 Bind them with RoleBindings, one per namespace the agent may use. For an agent
@@ -129,8 +129,17 @@ URL.
 | `list_sbom_packages` | **`sbom_name`**, `namespace`, `name`, `package_type`, `limit`, `offset` | `sbomsyfts` |
 | `list_configuration_security_scan_manifests` | `namespace`, `limit`, `continue` | `workloadconfigurationscans` |
 | `get_configuration_security_scan_manifest` | **`manifest_name`**, `namespace`, `status`, `min_severity`, `summary`, `control_id`, `limit`, `offset` | `workloadconfigurationscans` |
+| `list_configuration_security_scan_summaries` | `namespace`, `min_severity`, `limit`, `continue` | `workloadconfigurationscansummaries` |
 | `list_container_profiles` | `namespace`, `limit`, `continue` | `containerprofiles` |
 | `get_container_profile` | **`profile_name`**, `namespace`, `section`, `container`, `limit`, `offset` | `containerprofiles` |
+
+`list_vulnerabilities_in_manifest` starts its answer with `counts` of every
+entry in the manifest by severity and fixable, before `min_severity` and
+`fixable_only`. When the answer is truncated, `narrow_with` gives, for each
+stricter filter, how many entries it would leave, for example
+`{"min_severity": {"Critical": 3, "High": 5}, "fixable_only": 4}`. An agent
+should narrow with those rather than page: every page it reads stays in its
+context.
 
 `list_*` tools return one page; pass the returned `continue` (or
 `next_offset` as `offset`) to get the next one. The tools that page with
@@ -146,6 +155,14 @@ written by a user can describe several containers (`containers`,
 `initContainers`, `ephemeralContainers`); the section answer lists them, and
 `container` (a name, or `group/name`) reads one of them. The tool names
 are the ones `kubescape mcpserver` uses for the same data.
+
+Kubescape stores the full configuration scans that
+`get_configuration_security_scan_manifest` reads only when continuous scanning
+is on (`capabilities.continuousScan: enable`; the chart's default is
+`disable`). It stores a summary of each scan on every install:
+`list_configuration_security_scan_summaries` lists them, with each resource's
+failed controls (ID and severity, most severe first) and its number of controls
+by status. With `min_severity`, a page can be empty while `continue` is set.
 
 The tools that page through one object with `offset` return its
 `object_version` (its UID and resourceVersion). Pass it back with the next
@@ -250,6 +267,7 @@ On storage's `/metrics`:
 | `storage_mcp_tool_calls_total` | counter | `tool`, `result` | Tool calls; `result` is `ok`, the tool error code (for example `RBAC_DENIED` or `TIMEOUT`), or `error` |
 | `storage_mcp_tool_call_duration_seconds` | histogram | `tool` | How long tool calls take |
 | `storage_mcp_tool_response_bytes` | histogram | `tool` | Size of the tool results' text |
+| `storage_mcp_tool_truncated_total` | counter | `tool` | Answers that hold only part of the result: `truncated: true`, or a `continue` token for the next page. Compared with `storage_mcp_tool_calls_total{result="ok"}`, it shows a tool whose default is too big, or an agent that pages instead of narrowing. A list page that fills `limit` exactly also carries a `continue` token, even when the next page is empty, and is counted |
 | `storage_mcp_access_checks_total` | counter | `decision`, `cache` | Access checks of the reads tool calls make: `allowed`, `denied` or `error`; `hit` when the cache answered, `miss` when it did not: a SubjectAccessReview was sent, or the check failed before one could be |
 | `storage_mcp_admission_running` | gauge | | Calls running inside the admission limit |
 | `storage_mcp_admission_waiting` | gauge | | Calls waiting for a slot |
