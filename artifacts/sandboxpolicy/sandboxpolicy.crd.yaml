@@ -839,6 +839,15 @@ spec:
                                         - region
                                   required:
                                   - llm
+                                - properties:
+                                    mcp:
+                                      anyOf:
+                                      - required:
+                                        - method
+                                      - required:
+                                        - server
+                                  required:
+                                  - mcp
                                 properties:
                                   destClass:
                                     items:
@@ -880,7 +889,19 @@ spec:
                                         type: array
                                     type: object
                                   mcp:
-                                    not: {}
+                                    properties:
+                                      method:
+                                        items:
+                                          minLength: 1
+                                          type: string
+                                        minItems: 1
+                                        type: array
+                                      server:
+                                        items:
+                                          minLength: 1
+                                          type: string
+                                        minItems: 1
+                                        type: array
                                     type: object
                                   method:
                                     items:
@@ -925,6 +946,15 @@ spec:
                                   - region
                             required:
                             - llm
+                          - properties:
+                              mcp:
+                                anyOf:
+                                - required:
+                                  - method
+                                - required:
+                                  - server
+                            required:
+                            - mcp
                           properties:
                             destClass:
                               items:
@@ -966,7 +996,19 @@ spec:
                                   type: array
                               type: object
                             mcp:
-                              not: {}
+                              properties:
+                                method:
+                                  items:
+                                    minLength: 1
+                                    type: string
+                                  minItems: 1
+                                  type: array
+                                server:
+                                  items:
+                                    minLength: 1
+                                    type: string
+                                  minItems: 1
+                                  type: array
                               type: object
                             method:
                               items:

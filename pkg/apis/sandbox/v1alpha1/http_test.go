@@ -35,11 +35,14 @@ func TestHTTPSectionRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := policy.Spec.HTTP
-	if h == nil || len(h.Rules) != 3 {
+	if h == nil || len(h.Rules) != 5 {
 		t.Fatalf("http section not decoded: %+v", h)
 	}
 	if got := h.Rules[0].Except[0].Target.LLM.Model; !reflect.DeepEqual(got, []string{"claude-*"}) {
 		t.Fatalf("exception model = %v", got)
+	}
+	if got := h.Rules[3].Except[0].Target.MCP; got == nil || !reflect.DeepEqual(got.Server, []string{"mcp.example.com"}) {
+		t.Fatalf("mcp exception = %+v", got)
 	}
 	if h.Rules[2].Origin == nil || *h.Rules[2].Origin != "http/X1" {
 		t.Fatalf("origin = %v", h.Rules[2].Origin)
@@ -76,6 +79,13 @@ func TestHTTPValidation(t *testing.T) {
 	if err := ValidatePolicySpec(PolicySpec{HTTP: validHTTP()}); err != nil {
 		t.Fatalf("valid section rejected: %v", err)
 	}
+	for _, mcp := range []*HTTPMCPTarget{{Server: []string{"mcp.example.com"}}, {Method: []string{"tools/call"}}} {
+		s := validHTTP()
+		s.Rules[1].Target = HTTPTarget{MCP: mcp}
+		if err := ValidatePolicySpec(PolicySpec{HTTP: s}); err != nil {
+			t.Fatalf("mcp target %+v rejected: %v", mcp, err)
+		}
+	}
 	for _, posture := range []HTTPUnavailable{HTTPUnavailableAllow, HTTPUnavailableDeny} {
 		s := validHTTP()
 		s.OnUnavailable = posture
@@ -107,6 +117,12 @@ func TestHTTPValidation(t *testing.T) {
 		{"empty llm model", func(s *HTTPSection) { s.Rules[0].Except[0].Target.LLM.Model = []string{""} }, "llm model entries must not be empty"},
 		{"exception without target", func(s *HTTPSection) { s.Rules[0].Except = []HTTPException{{}} }, "exception requires at least one target predicate"},
 		{"exception with empty target", func(s *HTTPSection) { s.Rules[0].Except = []HTTPException{{Target: &HTTPTarget{}}} }, "exception requires at least one target predicate"},
+		{"rule with empty mcp target", func(s *HTTPSection) { s.Rules[1].Target = HTTPTarget{MCP: &HTTPMCPTarget{}} }, "rule target requires at least one predicate"},
+		{"empty mcp server", func(s *HTTPSection) { s.Rules[1].Target.MCP = &HTTPMCPTarget{Server: []string{""}} }, "mcp server entries must not be empty"},
+		{"empty mcp method", func(s *HTTPSection) { s.Rules[1].Target.MCP = &HTTPMCPTarget{Method: []string{"tools/call", ""}} }, "mcp method entries must not be empty"},
+		{"exception with empty mcp", func(s *HTTPSection) {
+			s.Rules[0].Except = []HTTPException{{Target: &HTTPTarget{MCP: &HTTPMCPTarget{}}}}
+		}, "exception requires at least one target predicate"},
 		{"exception with empty llm", func(s *HTTPSection) {
 			s.Rules[0].Except = []HTTPException{{Target: &HTTPTarget{LLM: &HTTPLLMTarget{}}}}
 		}, "exception requires at least one target predicate"},
@@ -179,6 +195,8 @@ func TestHTTPDeepCopy(t *testing.T) {
 	c.Rules[0].Except[0].Target.LLM.Region[0] = "changed"
 	c.Rules[0].Except[0].Target.LLM.Model[0] = "changed"
 	c.Rules[2].Target.Host[0] = "changed"
+	c.Rules[3].Except[0].Target.MCP.Server[0] = "changed"
+	c.Rules[4].Target.MCP.Server[0] = "changed"
 	*c.Rules[2].Origin = "changed"
 	after, err := json.Marshal(policy.Spec.HTTP)
 	if err != nil {
