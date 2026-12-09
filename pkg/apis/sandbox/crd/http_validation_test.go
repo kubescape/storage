@@ -4,6 +4,7 @@ package crd
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"strings"
@@ -301,6 +302,12 @@ func TestKubernetesGatewayNodeStatus(t *testing.T) {
 		"evaluator unavailable":  status(func(s map[string]any) { s["processor"] = map[string]any{"up": false, "evaluator": "unavailable"} }),
 		"envoy down, no version": status(func(s map[string]any) { s["envoy"] = map[string]any{"up": false} }),
 		"no decryptValidUntil":   status(func(s map[string]any) { delete(s, "decryptValidUntil") }),
+		// Writers from before the failure reports send neither field.
+		"no failures":      status(func(s map[string]any) { delete(s, "failures"); delete(s, "failuresDropped") }),
+		"empty failures":   status(func(s map[string]any) { s["failures"] = []any{} }),
+		"unknown kind":     status(func(s map[string]any) { failure(s)["kind"] = "some_new_kind" }),
+		"failures at cap":  status(func(s map[string]any) { s["failures"] = failures(s, 64) }),
+		"ipv6 destination": status(func(s map[string]any) { failure(s)["host"] = "[fd30::30]:443" }),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if errs := validate(t, definition, o); len(errs) != 0 {
@@ -321,6 +328,15 @@ func TestKubernetesGatewayNodeStatus(t *testing.T) {
 		"missing overloaded":   func(s map[string]any) { delete(s, "overloaded") },
 		"negative counter":     func(s map[string]any) { s["degradedDecisions"] = int64(-1) },
 		"bad timestamp":        func(s map[string]any) { s["decryptValidUntil"] = "tomorrow" },
+		"failures over cap":    func(s map[string]any) { s["failures"] = failures(s, 65) },
+		"zero failure count":   func(s map[string]any) { failure(s)["count"] = int64(0) },
+		"failure without pod":  func(s map[string]any) { delete(failure(s), "pod") },
+		"failure without kind": func(s map[string]any) { delete(failure(s), "kind") },
+		"kind with spaces":     func(s map[string]any) { failure(s)["kind"] = "handshake failed" },
+		"empty host":           func(s map[string]any) { failure(s)["host"] = "" },
+		"host too long":        func(s map[string]any) { failure(s)["host"] = strings.Repeat("a", 254) },
+		"bad lastSeen":         func(s map[string]any) { failure(s)["lastSeen"] = "now" },
+		"negative dropped":     func(s map[string]any) { s["failuresDropped"] = int64(-1) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if errs := validate(t, definition, status(mutate)); len(errs) == 0 {
@@ -336,4 +352,16 @@ func TestKubernetesGatewayNodeStatus(t *testing.T) {
 	if _, ok := withSpec["spec"]; ok {
 		t.Fatal("an unknown spec must be pruned")
 	}
+}
+
+// failure returns the example's first failure.
+func failure(s map[string]any) map[string]any { return s["failures"].([]any)[0].(map[string]any) }
+
+// failures returns n copies of the example's first failure.
+func failures(s map[string]any, n int) []any {
+	out := make([]any, n)
+	for i := range out {
+		out[i] = maps.Clone(failure(s))
+	}
+	return out
 }

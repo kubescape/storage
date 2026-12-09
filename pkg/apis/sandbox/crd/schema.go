@@ -380,7 +380,23 @@ func gatewayNodeStatus() schema {
 		"names":           names,
 		"mintRateLimited": nonnegative(), "refusedOverCap": nonnegative(), "degradedDecisions": nonnegative(),
 		"decryptValidUntil": timestamp(), "observedAt": timestamp(),
+		"failures": gatewayFailures(), "failuresDropped": nonnegative(),
 	}, "envoy", "processor", "nodeController", "overloaded", "names", "mintRateLimited", "refusedOverCap", "degradedDecisions", "observedAt")
+}
+
+// gatewayFailures is optional so older writers stay valid. Kind is open: a newer writer may add kinds.
+func gatewayFailures() schema {
+	kind := boundedText(64)
+	kind.Pattern = `^[a-z][a-z_]*$`
+	count := nonnegative()
+	count.Minimum = floatptr(1)
+	s := array(object(map[string]schema{
+		"namespace": boundedText(sandbox.MaxNamespaceLength), "pod": boundedText(sandbox.MaxPodNameLength),
+		"host": boundedText(253), "kind": kind, "count": count, "firstSeen": timestamp(), "lastSeen": timestamp(),
+	}, "namespace", "pod", "host", "kind", "count", "firstSeen", "lastSeen"))
+	s.MinItems = nil
+	s.MaxItems = int64ptr(sandbox.MaxGatewayFailures)
+	return s
 }
 
 // Definitions returns fresh CRDs in a stable order. Policy status uses a
