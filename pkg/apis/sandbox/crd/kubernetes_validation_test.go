@@ -442,6 +442,13 @@ func TestNodeStatusMaximumSnapshotSize(t *testing.T) {
 		conditions = append(conditions, map[string]any{"type": fmt.Sprintf("%04d", i) + strings.Repeat("\x00", sandbox.MaxStatusConditionKeyLength-4), "reason": strings.Repeat("\x00", sandbox.MaxStatusConditionKeyLength), "message": strings.Repeat("\x00", sandbox.MaxStatusDiagnosticLength), "status": "False", "lastTransitionTime": "2026-09-24T09:12:03Z"})
 	}
 	status["conditions"] = conditions
+	var bypass []any
+	for i := 0; i < sandbox.MaxStatusBypassPods; i++ {
+		bypass = append(bypass, map[string]any{"namespace": strings.Repeat("n", sandbox.MaxNamespaceLength), "pod": fmt.Sprintf("%04d", i) + strings.Repeat("p", sandbox.MaxPodNameLength-4),
+			"entries": int64(math.MaxInt64), "invalid": int64(math.MaxInt64), "names": int64(math.MaxInt64), "namesResolved": int64(math.MaxInt64),
+			"destinations": int64(math.MaxInt64), "destinationsDropped": int64(math.MaxInt64), "forgedAnswers": int64(math.MaxInt64), "namesOff": strings.Repeat("\x00", sandbox.MaxBypassNamesOffLength)})
+	}
+	status["http"].(map[string]any)["bypass"] = bypass
 	if errs := validate(t, Definitions()[3], report); len(errs) != 0 {
 		t.Fatal(errs.ToAggregate())
 	}

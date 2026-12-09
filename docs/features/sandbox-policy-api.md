@@ -229,8 +229,14 @@ its report:
 | `gate` | Effect of the node's health gate on these pods: `redirecting`, `failing_open`, `failing_closed` or `not_bound`. |
 | `nodeControllerDegraded` | The node controller's certificate health probe failed, so the node-agent keeps the last value it read. A failed Envoy or processor probe opens the gate instead and shows in `gate`. |
 
-All fields except `needRestart` are required when the block is present, so a
-zero count or `false` is written out. A report without the block stays valid.
+| `bypass` | The bound pods with a `sandbox.kubescape.io/gateway-bypass` annotation, so an owner can see the annotation is applied. One entry per pod, sorted by `namespace` and `pod`, at most 64. Each has `entries` (valid annotation entries), `invalid` (rejected ones), `names` (name and wildcard entries), `namesResolved` (names with at least one live address, at most `names`), `destinations` (addresses written to the node's bypass map), `destinationsDropped` (addresses not written: past the per-pod cap or a failed write), `forgedAnswers` (DNS answers seen leaving the pod with its nameserver's address) and, when names are not resolved, `namesOff` with the reason (at most 128 characters). `namespace` and `pod` are DNS names. |
+| `bypassDropped` | Pods with the annotation that `bypass` leaves out. |
+
+All fields except `needRestart`, `bypass` and `bypassDropped` are required
+when the block is present, so a zero count or `false` is written out. A report
+without the block stays valid. `bypass` and `bypassDropped` are optional and
+omitted when empty or zero, so a writer from before them stays valid; a cluster
+with the older definition prunes them.
 
 ### Bounded snapshots and honest truncation
 
