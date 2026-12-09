@@ -37,6 +37,41 @@ type GatewayNodeStatus struct {
 	// DecryptValidUntil is the earliest expiry among the certificates the node decrypts with.
 	DecryptValidUntil *metav1.Time `json:"decryptValidUntil,omitempty"`
 	ObservedAt        metav1.Time  `json:"observedAt"`
+	// Failures are the TLS and protocol failures seen per pod and host, at most MaxGatewayFailures. Older writers omit them.
+	Failures []GatewayFailure `json:"failures,omitempty"`
+	// FailuresDropped counts failures since start that Failures leaves out: evicted under the writer's caps or past the list's bound.
+	FailuresDropped int64 `json:"failuresDropped"`
+}
+
+// MaxGatewayFailures bounds GatewayNodeStatus.Failures.
+const MaxGatewayFailures = 64
+
+// GatewayFailureKind names what failed. Readers must accept kinds they do not know.
+type GatewayFailureKind string
+
+const (
+	// GatewayFailureHandshake is a downstream TLS handshake that failed, such as a client that does not trust the gateway's CA.
+	GatewayFailureHandshake GatewayFailureKind = "handshake_failed"
+	// GatewayFailureClosedWithoutRequest is a TLS connection the client closed before sending any bytes over it.
+	GatewayFailureClosedWithoutRequest GatewayFailureKind = "closed_without_request"
+	// GatewayFailureNotHTTP is a TLS connection whose decrypted bytes are not HTTP.
+	GatewayFailureNotHTTP GatewayFailureKind = "not_http_over_tls"
+	// GatewayFailureUpstreamTLS is a TLS connection to the destination that failed, such as one that wants a client certificate.
+	GatewayFailureUpstreamTLS GatewayFailureKind = "upstream_tls_failed"
+	// GatewayFailureRefusedName is a server name the gateway never gets a certificate for.
+	GatewayFailureRefusedName GatewayFailureKind = "refused_name"
+)
+
+// GatewayFailure counts one kind of failure between one pod and one host.
+type GatewayFailure struct {
+	Namespace string `json:"namespace"`
+	Pod       string `json:"pod"`
+	// Host is the server name, or the destination address when there is none.
+	Host      string             `json:"host"`
+	Kind      GatewayFailureKind `json:"kind"`
+	Count     int64              `json:"count"`
+	FirstSeen metav1.Time        `json:"firstSeen"`
+	LastSeen  metav1.Time        `json:"lastSeen"`
 }
 
 type GatewayEnvoyStatus struct {

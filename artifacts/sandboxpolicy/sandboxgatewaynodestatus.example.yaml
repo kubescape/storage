@@ -14,3 +14,7 @@ status:
   degradedDecisions: 0
   decryptValidUntil: "2026-11-22T10:12:03Z"
   observedAt: "2026-11-22T09:12:03Z"
+  # A pod that pins its own CA, so every handshake with the gateway's leaf fails.
+  failures:
+  - {namespace: agents, pod: agent-7c9f, host: api.example.com, kind: handshake_failed, count: 12, firstSeen: "2026-11-22T08:40:00Z", lastSeen: "2026-11-22T09:11:58Z"}
+  failuresDropped: 0

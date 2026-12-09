@@ -305,6 +305,9 @@ status:
   degradedDecisions: 0
   decryptValidUntil: "2026-11-22T10:12:03Z"
   observedAt: "2026-11-22T09:12:03Z"
+  failures:
+  - {namespace: agents, pod: agent-7c9f, host: api.example.com, kind: handshake_failed, count: 12, firstSeen: "2026-11-22T08:40:00Z", lastSeen: "2026-11-22T09:11:58Z"}
+  failuresDropped: 0
 ```
 
 - The object has one writer, the gateway's node controller. It creates the
@@ -326,6 +329,21 @@ status:
   freshness bound of their own, and `decryptValidUntil` before relying on
   decryption.
 - Counts cannot be negative.
+- `failures` lists TLS and protocol failures per pod and host, at most 64
+  entries. Each has the pod's `namespace` and `pod`, the `host` (the server
+  name, or the destination `ip:port` when the client sent none), a `kind`, a
+  `count` of at least 1, and `firstSeen`/`lastSeen`. The kinds are
+  `handshake_failed` (the client's TLS handshake with the gateway failed, for
+  example a client that pins its own CA), `closed_without_request` (the client
+  closed a TLS connection before sending anything over it), `not_http_over_tls`
+  (the decrypted bytes are not HTTP), `upstream_tls_failed` (the TLS connection
+  to the destination failed, for example one that wants a client certificate)
+  and `refused_name` (a name the gateway never gets a certificate for). The
+  schema accepts any lowercase kind, so a newer writer can add one: readers
+  must skip kinds they do not know. `failuresDropped` counts failures the list
+  leaves out since the writer started. Both fields are optional, so a writer
+  from before them stays valid; a cluster with the older definition prunes
+  them.
 - The schema cannot check that the name is a real node, or that a writer only
   touches its own node's object. RBAC decides who may write the kind at all.
 
