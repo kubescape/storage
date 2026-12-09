@@ -54,7 +54,7 @@ type HTTPNodeStatus struct {
 	NodeControllerDegraded bool     `json:"nodeControllerDegraded"`
 	// Bypass are the bound pods with a bypass annotation, at most MaxStatusBypassPods, sorted by namespace and pod. Older writers omit it.
 	Bypass []HTTPPodBypass `json:"bypass,omitempty"`
-	// BypassDropped counts the pods with a bypass annotation that Bypass leaves out.
+	// BypassDropped counts the pods with a bypass annotation that Bypass leaves out; a writer that drops any sets NodeStatus.Truncated.
 	BypassDropped int64 `json:"bypassDropped,omitempty"`
 }
 

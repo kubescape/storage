@@ -228,9 +228,8 @@ its report:
 | `needRestart` | Pods that must restart before they can be bound, each as `<namespace>/<pod>`. A report of a `ClusterSandboxPolicy` covers pods of many namespaces, so a bare pod name would collide. At most 64 entries, no duplicates. A writer that drops entries sets `truncated`; the dropped count is not recorded. |
 | `gate` | Effect of the node's health gate on these pods: `redirecting`, `failing_open`, `failing_closed` or `not_bound`. |
 | `nodeControllerDegraded` | The node controller's certificate health probe failed, so the node-agent keeps the last value it read. A failed Envoy or processor probe opens the gate instead and shows in `gate`. |
-
 | `bypass` | The bound pods with a `sandbox.kubescape.io/gateway-bypass` annotation, so an owner can see the annotation is applied. One entry per pod, sorted by `namespace` and `pod`, at most 64. Each has `entries` (valid annotation entries), `invalid` (rejected ones), `names` (name and wildcard entries), `namesResolved` (names with at least one live address, at most `names`), `destinations` (addresses written to the node's bypass map), `destinationsDropped` (addresses not written: past the per-pod cap or a failed write), `forgedAnswers` (DNS answers seen leaving the pod with its nameserver's address) and, when names are not resolved, `namesOff` with the reason (at most 128 characters). `namespace` and `pod` are DNS names. |
-| `bypassDropped` | Pods with the annotation that `bypass` leaves out. |
+| `bypassDropped` | Pods with the annotation that `bypass` leaves out. A writer that drops entries also sets `truncated`, as for `needRestart`. |
 
 All fields except `needRestart`, `bypass` and `bypassDropped` are required
 when the block is present, so a zero count or `false` is written out. A report

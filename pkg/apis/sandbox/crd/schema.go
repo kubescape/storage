@@ -29,11 +29,11 @@ func enumeration(values ...string) schema {
 func array(item schema) schema {
 	return schema{Type: "array", Items: &apiextensions.JSONSchemaPropsOrArray{Schema: &item}, MinItems: int64ptr(1)}
 }
-func listMap(item schema, key string) schema {
+func listMap(item schema, keys ...string) schema {
 	s := array(item)
 	s.MinItems = nil
 	s.XListType = stringptr("map")
-	s.XListMapKeys = []string{key}
+	s.XListMapKeys = keys
 	return s
 }
 func stringList() schema          { return array(text()) }
@@ -334,8 +334,7 @@ func httpPodBypass() schema {
 		"namesOff": {Type: "string", MaxLength: int64ptr(sandbox.MaxBypassNamesOffLength)},
 	}, "namespace", "pod", "entries", "invalid", "names", "namesResolved", "destinations", "destinationsDropped", "forgedAnswers")
 	entry.XValidations = apiextensions.ValidationRules{{Rule: "self.namesResolved <= self.names", Message: "namesResolved must be at most names"}}
-	s := listMap(entry, "namespace")
-	s.XListMapKeys = []string{"namespace", "pod"}
+	s := listMap(entry, "namespace", "pod")
 	s.MaxItems = int64ptr(sandbox.MaxStatusBypassPods)
 	return s
 }
