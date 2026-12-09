@@ -45,3 +45,6 @@ status:
     needRestart: [agents/agent-7c9d-x2x]
     gate: redirecting
     nodeControllerDegraded: false
+    # A pod that bypasses the gateway for its object store and the API server.
+    bypass:
+      - {namespace: agents, pod: agent-7c9d-k4m, entries: 2, invalid: 0, names: 1, namesResolved: 1, destinations: 4, destinationsDropped: 0, forgedAnswers: 0}

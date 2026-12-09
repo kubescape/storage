@@ -25,6 +25,10 @@ const (
 	MaxNamespaceLength = 63
 	MaxPodNameLength   = 253
 	MaxPodRefLength    = MaxNamespaceLength + 1 + MaxPodNameLength
+	// MaxStatusBypassPods bounds HTTPNodeStatus.Bypass.
+	MaxStatusBypassPods = 64
+	// MaxBypassNamesOffLength bounds HTTPPodBypass.NamesOff.
+	MaxBypassNamesOffLength = 128
 )
 
 // HTTPGate is the effect of the node's gateway health gate on the pods a
@@ -48,6 +52,29 @@ type HTTPNodeStatus struct {
 	NeedRestart            []string `json:"needRestart,omitempty"`
 	Gate                   HTTPGate `json:"gate"`
 	NodeControllerDegraded bool     `json:"nodeControllerDegraded"`
+	// Bypass are the bound pods with a bypass annotation, at most MaxStatusBypassPods, sorted by namespace and pod. Older writers omit it.
+	Bypass []HTTPPodBypass `json:"bypass,omitempty"`
+	// BypassDropped counts the pods with a bypass annotation that Bypass leaves out; it does not set NodeStatus.Truncated.
+	BypassDropped int64 `json:"bypassDropped,omitempty"`
+}
+
+// HTTPPodBypass is one bound pod's bypass annotation as applied on the node.
+type HTTPPodBypass struct {
+	Namespace string `json:"namespace"`
+	Pod       string `json:"pod"`
+	// Entries are the valid annotation entries, Invalid the rejected ones.
+	Entries int64 `json:"entries"`
+	Invalid int64 `json:"invalid"`
+	// Names are the name and wildcard entries; NamesResolved have at least one live address.
+	Names         int64 `json:"names"`
+	NamesResolved int64 `json:"namesResolved"`
+	// Destinations are the addresses written to the bypass map; DestinationsDropped were not, past the per-pod cap or on a failed write.
+	Destinations        int64 `json:"destinations"`
+	DestinationsDropped int64 `json:"destinationsDropped"`
+	// NamesOff says why name entries are not resolved, at most MaxBypassNamesOffLength; empty when they are.
+	NamesOff string `json:"namesOff,omitempty"`
+	// ForgedAnswers counts DNS answers seen leaving the pod with its nameserver's address.
+	ForgedAnswers int64 `json:"forgedAnswers"`
 }
 
 // NodeStatusName returns the canonical DNS-safe report name for a policy/node

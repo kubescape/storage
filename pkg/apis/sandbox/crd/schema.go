@@ -29,11 +29,11 @@ func enumeration(values ...string) schema {
 func array(item schema) schema {
 	return schema{Type: "array", Items: &apiextensions.JSONSchemaPropsOrArray{Schema: &item}, MinItems: int64ptr(1)}
 }
-func listMap(item schema, key string) schema {
+func listMap(item schema, keys ...string) schema {
 	s := array(item)
 	s.MinItems = nil
 	s.XListType = stringptr("map")
-	s.XListMapKeys = []string{key}
+	s.XListMapKeys = keys
 	return s
 }
 func stringList() schema          { return array(text()) }
@@ -319,7 +319,24 @@ func httpNodeStatus() schema {
 	return object(map[string]schema{
 		"boundPods": nonnegative(), "preAttachBypass": nonnegative(), "needRestart": pods,
 		"gate": enumeration("redirecting", "failing_open", "failing_closed", "not_bound"), "nodeControllerDegraded": boolean(),
+		"bypass": httpPodBypass(), "bypassDropped": nonnegative(),
 	}, "boundPods", "preAttachBypass", "gate", "nodeControllerDegraded")
+}
+
+// httpPodBypass is optional so older writers stay valid; one entry per pod. Names are DNS names, so they never escape in JSON.
+func httpPodBypass() schema {
+	namespace, pod := boundedText(sandbox.MaxNamespaceLength), boundedText(sandbox.MaxPodNameLength)
+	namespace.Pattern, pod.Pattern = `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`, `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`
+	entry := object(map[string]schema{
+		"namespace": namespace, "pod": pod,
+		"entries": nonnegative(), "invalid": nonnegative(), "names": nonnegative(), "namesResolved": nonnegative(),
+		"destinations": nonnegative(), "destinationsDropped": nonnegative(), "forgedAnswers": nonnegative(),
+		"namesOff": {Type: "string", MaxLength: int64ptr(sandbox.MaxBypassNamesOffLength)},
+	}, "namespace", "pod", "entries", "invalid", "names", "namesResolved", "destinations", "destinationsDropped", "forgedAnswers")
+	entry.XValidations = apiextensions.ValidationRules{{Rule: "self.namesResolved <= self.names", Message: "namesResolved must be at most names"}}
+	s := listMap(entry, "namespace", "pod")
+	s.MaxItems = int64ptr(sandbox.MaxStatusBypassPods)
+	return s
 }
 func nodeStatus() schema {
 	details := array(boundedText(sandbox.MaxRuleNameLength))

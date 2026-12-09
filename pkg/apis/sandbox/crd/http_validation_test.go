@@ -192,22 +192,64 @@ func TestKubernetesNodeStatusHTTP(t *testing.T) {
 	if errs := validate(t, definition, withHTTP(longest)); len(errs) != 0 {
 		t.Fatalf("longest legal entry rejected: %v", errs.ToAggregate())
 	}
+	pod := func(i int) map[string]any {
+		return map[string]any{"namespace": "agents", "pod": fmt.Sprintf("agent-%d", i), "entries": int64(2), "invalid": int64(0), "names": int64(1),
+			"namesResolved": int64(1), "destinations": int64(3), "destinationsDropped": int64(0), "forgedAnswers": int64(0)}
+	}
+	bypass := func(n int, mutate func(map[string]any)) func(map[string]any) {
+		return func(b map[string]any) {
+			list := make([]any, n)
+			for i := range list {
+				list[i] = pod(i)
+			}
+			if mutate != nil {
+				mutate(list[0].(map[string]any))
+			}
+			b["bypass"], b["bypassDropped"] = list, int64(0)
+		}
+	}
 	for name, mutate := range map[string]func(map[string]any){
-		"unknown gate":      func(b map[string]any) { b["gate"] = "open" },
-		"missing gate":      func(b map[string]any) { delete(b, "gate") },
-		"missing boundPods": func(b map[string]any) { delete(b, "boundPods") },
-		"missing degraded":  func(b map[string]any) { delete(b, "nodeControllerDegraded") },
-		"negative count":    func(b map[string]any) { b["boundPods"] = int64(-1) },
-		"negative bypass":   func(b map[string]any) { b["preAttachBypass"] = int64(-1) },
-		"too many names":    func(b map[string]any) { b["needRestart"] = names(65) },
-		"duplicate name":    func(b map[string]any) { b["needRestart"] = []any{"agents/a", "agents/a"} },
-		"long pod name":     func(b map[string]any) { b["needRestart"] = []any{"agents/" + strings.Repeat("p", 254)} },
-		"long namespace":    func(b map[string]any) { b["needRestart"] = []any{strings.Repeat("n", 64) + "/a"} },
-		"empty name":        func(b map[string]any) { b["needRestart"] = []any{""} },
-		"bare pod name":     func(b map[string]any) { b["needRestart"] = []any{"agent-0"} },
-		"empty namespace":   func(b map[string]any) { b["needRestart"] = []any{"/agent-0"} },
-		"empty pod":         func(b map[string]any) { b["needRestart"] = []any{"agents/"} },
-		"two slashes":       func(b map[string]any) { b["needRestart"] = []any{"a/b/c"} },
+		"bypass at cap":       bypass(64, nil),
+		"empty bypass":        bypass(0, nil),
+		"names off":           bypass(1, func(p map[string]any) { p["namesOff"] = strings.Repeat("x", 128); p["namesResolved"] = int64(0) }),
+		"same pod name twice": func(b map[string]any) { o := pod(0); o["namespace"] = "other"; b["bypass"] = []any{pod(0), o} },
+		"dropped only":        func(b map[string]any) { b["bypassDropped"] = int64(3) },
+		"dotted pod name":     bypass(1, func(p map[string]any) { p["pod"] = "agent.v2-0" }),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if errs := validate(t, definition, withHTTP(block(mutate))); len(errs) != 0 {
+				t.Fatalf("valid bypass rejected: %v", errs.ToAggregate())
+			}
+		})
+	}
+	for name, mutate := range map[string]func(map[string]any){
+		"bypass over cap":      bypass(65, nil),
+		"duplicate bypass pod": func(b map[string]any) { b["bypass"] = []any{pod(0), pod(0)} },
+		"bypass without pod":   bypass(1, func(p map[string]any) { delete(p, "pod") }),
+		"bypass without count": bypass(1, func(p map[string]any) { delete(p, "destinations") }),
+		"negative bypass dest": bypass(1, func(p map[string]any) { p["destinationsDropped"] = int64(-1) }),
+		"resolved over names":  bypass(1, func(p map[string]any) { p["namesResolved"] = int64(2) }),
+		"long names off":       bypass(1, func(p map[string]any) { p["namesOff"] = strings.Repeat("x", 129) }),
+		"uppercase pod":        bypass(1, func(p map[string]any) { p["pod"] = "Agent-0" }),
+		"namespace with slash": bypass(1, func(p map[string]any) { p["namespace"] = "a/b" }),
+		"long bypass ns":       bypass(1, func(p map[string]any) { p["namespace"] = strings.Repeat("n", 64) }),
+		"long bypass pod":      bypass(1, func(p map[string]any) { p["pod"] = strings.Repeat("p", 254) }),
+		"negative dropped":     func(b map[string]any) { b["bypassDropped"] = int64(-1) },
+		"unknown gate":         func(b map[string]any) { b["gate"] = "open" },
+		"missing gate":         func(b map[string]any) { delete(b, "gate") },
+		"missing boundPods":    func(b map[string]any) { delete(b, "boundPods") },
+		"missing degraded":     func(b map[string]any) { delete(b, "nodeControllerDegraded") },
+		"negative count":       func(b map[string]any) { b["boundPods"] = int64(-1) },
+		"negative bypass":      func(b map[string]any) { b["preAttachBypass"] = int64(-1) },
+		"too many names":       func(b map[string]any) { b["needRestart"] = names(65) },
+		"duplicate name":       func(b map[string]any) { b["needRestart"] = []any{"agents/a", "agents/a"} },
+		"long pod name":        func(b map[string]any) { b["needRestart"] = []any{"agents/" + strings.Repeat("p", 254)} },
+		"long namespace":       func(b map[string]any) { b["needRestart"] = []any{strings.Repeat("n", 64) + "/a"} },
+		"empty name":           func(b map[string]any) { b["needRestart"] = []any{""} },
+		"bare pod name":        func(b map[string]any) { b["needRestart"] = []any{"agent-0"} },
+		"empty namespace":      func(b map[string]any) { b["needRestart"] = []any{"/agent-0"} },
+		"empty pod":            func(b map[string]any) { b["needRestart"] = []any{"agents/"} },
+		"two slashes":          func(b map[string]any) { b["needRestart"] = []any{"a/b/c"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if errs := validate(t, definition, withHTTP(block(mutate))); len(errs) == 0 {
