@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -131,8 +132,9 @@ func listVulnerabilitiesInManifest(r Reader) server.ToolHandlerFunc {
 		default:
 			rt.ImageReport = image.Name
 			// The filtered report comes second, so that a vulnerability only
-			// it holds (from a newer scan, say) is still listed.
-			matches = append(append(make([]v1beta1.Match, 0, len(image.Spec.Payload.Matches)+len(matches)), image.Spec.Payload.Matches...), matches...)
+			// it holds (from a newer scan, say) is still listed. Clip makes
+			// append copy, so the image report's matches are not changed.
+			matches = append(slices.Clip(image.Spec.Payload.Matches), matches...)
 		}
 		got := pairVersion(manifest, image)
 		if version != "" && version != got {
