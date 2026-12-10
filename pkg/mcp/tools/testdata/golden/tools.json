@@ -278,7 +278,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "description": "List the vulnerabilities in a given manifest, one entry per CVE and affected package, most severe first. The answer starts with counts of every entry by severity and fixable; when it is truncated, narrow_with gives how many entries each stricter filter (min_severity, fixable_only) would leave: narrow with those rather than paging through every entry. Long text fields are left out unless include_details is true.",
+    "description": "List the vulnerabilities in a given manifest, one entry per CVE and affected package, most severe first. The answer starts with counts of every entry by severity and fixable; when it is truncated, narrow_with gives how many entries each stricter filter (min_severity, fixable_only) would leave: narrow with those rather than paging through every entry. Long text fields are left out unless include_details is true. A workload's filtered report holds only the vulnerabilities in packages loaded at runtime; for one, the answer also counts the image's other vulnerabilities and marks each entry loaded yes, no or unknown (see loaded_only).",
     "inputSchema": {
       "properties": {
         "fixable_only": {
@@ -292,6 +292,10 @@
         "limit": {
           "description": "Maximum number of entries to return (optional, default 100, maximum 500)",
           "type": "number"
+        },
+        "loaded_only": {
+          "description": "Only return vulnerabilities in packages loaded at runtime (optional). Needs a workload's filtered report (list_vulnerability_manifests with level workload), where it defaults to true; set it to false to also list the image's other vulnerabilities, marked loaded no (or unknown while the container is still being profiled)",
+          "type": "boolean"
         },
         "manifest_name": {
           "description": "Name of the manifest to list vulnerabilities from",

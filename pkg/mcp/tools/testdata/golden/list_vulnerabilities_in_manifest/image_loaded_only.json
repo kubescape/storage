@@ -1,0 +1,18 @@
+{
+  "call": {
+    "name": "list_vulnerabilities_in_manifest",
+    "arguments": {
+      "loaded_only": true,
+      "manifest_name": "nginx-32fdf9",
+      "namespace": "kubescape"
+    }
+  },
+  "isError": true,
+  "response": {
+    "code": "INVALID_ARGUMENT",
+    "message": "vulnerability manifest kubescape/nginx-32fdf9 is not a workload's filtered report, so it does not say which packages are loaded at runtime; call list_vulnerability_manifests with level workload and call this tool with one of those reports (the ones with the same image-id use this image)",
+    "details": {
+      "argument": "loaded_only"
+    }
+  }
+}
