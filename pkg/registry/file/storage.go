@@ -1688,6 +1688,9 @@ func (s *StorageImpl) GetList(ctx context.Context, key string, opts storage.List
 		}
 		metrics.ObservePoolWait(resourceFromKey(key), metrics.OutcomeAcquired, time.Since(beforePool))
 		fetched, err := s.fetchListPage(ctx, conn, key, cursor, remaining, isFullSpec, predicate, v, elem)
+		if err == nil {
+			fetched.pageLast, err = continueIfMore(conn, key, limit, int64(v.Len()), remaining, fetched)
+		}
 		s.pool.Put(conn)
 		cancel()
 		if err != nil {
@@ -1732,6 +1735,9 @@ func (s *StorageImpl) GetListWithConn(ctx context.Context, conn *sqlite.Conn, ke
 		remaining := nextPageSize(limit, batchSize, int64(v.Len()))
 
 		fetched, err := s.fetchListPage(ctx, conn, key, cursor, remaining, isFullSpec, predicate, v, elem)
+		if err == nil {
+			fetched.pageLast, err = continueIfMore(conn, key, limit, int64(v.Len()), remaining, fetched)
+		}
 		if err != nil {
 			return err
 		}
@@ -1917,6 +1923,30 @@ func (s *StorageImpl) fetchListPage(ctx context.Context, conn *sqlite.Conn, key 
 	}
 
 	return listPageResult{pageLast: pageLast, count: len(entries)}, nil
+}
+
+// continueIfMore returns the continue token for a page that just filled the
+// caller's limit: fetched.pageLast when more rows are stored after it, "" when
+// the page holds the last one. Without this check a page that fills limit
+// exactly hands out a token whose next page is empty. Any other page keeps
+// fetched.pageLast: GetList either reads on, or stops at a short page and drops
+// the token itself. It runs on the connection that fetched the page.
+//
+// Like the etcd3 store, it looks at stored rows, not at the predicate: when the
+// rows left all fail a label or field selector, the token stays and the next
+// page is empty.
+func continueIfMore(conn *sqlite.Conn, key string, limit, listed, remaining int64, fetched listPageResult) (string, error) {
+	if limit <= 0 || listed < limit || int64(fetched.count) < remaining || fetched.pageLast == "" {
+		return fetched.pageLast, nil
+	}
+	more, err := hasMetadataAfter(conn, key, fetched.pageLast)
+	if err != nil {
+		return "", fmt.Errorf("list objects for %q: %w", key, err)
+	}
+	if !more {
+		return "", nil
+	}
+	return fetched.pageLast, nil
 }
 
 // setListMeta sets listObj's continue token and ensures listObj has a non-empty

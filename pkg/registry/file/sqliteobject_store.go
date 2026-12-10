@@ -364,6 +364,9 @@ func (s *ObjectStore) GetList(ctx context.Context, key string, opts storage.List
 			return err
 		}
 		fetched, err := s.fetchListPage(ctx, conn, key, cursor, remaining, isFullSpec, predicate, v, elem)
+		if err == nil {
+			fetched.pageLast, err = continueIfMore(conn, key, limit, int64(v.Len()), remaining, fetched)
+		}
 		s.pool.Put(conn)
 		if err != nil {
 			return err
