@@ -305,3 +305,96 @@ func TestLoaded_NarrowWithOffersLoadedOnly(t *testing.T) {
 	resp = loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "limit": 1.0})
 	assert.Nil(t, resp.NarrowWith)
 }
+
+// mavenParser is CVE-2026-0010 in a Maven package named parser, version 1.0,
+// in the group given by purlGroup; an empty purlGroup leaves the PURL out.
+func mavenParser(purlGroup string) v1beta1.Match {
+	m := vulnMatch("CVE-2026-0010", "Critical", "parser", "1.0", "fixed", "1.1")
+	m.Artifact.Type = "java-archive"
+	if purlGroup != "" {
+		m.Artifact.PURL = "pkg:maven/" + purlGroup + "/parser@1.0"
+	}
+	return m
+}
+
+// Two Maven packages share the CVE, name, version and type but not the PURL.
+// Only the one in the filtered report is loaded, and the default loaded_only
+// answer lists and counts only it.
+func TestLoaded_PackagesThatDifferOnlyByPURL(t *testing.T) {
+	first, second := mavenParser("org.first"), mavenParser("org.second")
+	r := newMemReader(
+		imageReport("app-0001", testImageID, "7", first, second),
+		workloadReport("deployment-web-app", testImageID, helpersv1.Full, first),
+	)
+
+	resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-app"})
+	require.Len(t, resp.Vulnerabilities, 1)
+	assert.Equal(t, first.Artifact.PURL, resp.Vulnerabilities[0].PURL)
+	assert.Equal(t, "yes", resp.Vulnerabilities[0].Loaded)
+	assert.Equal(t, 2, resp.Counts.All)
+	assert.Equal(t, 1, *resp.Counts.Loaded)
+	assert.Equal(t, 1, *resp.Counts.BySeverity["Critical"].Loaded)
+
+	resp = loadedList(t, r, map[string]any{"manifest_name": "deployment-web-app", "loaded_only": false})
+	byPURL := map[string]string{}
+	for _, v := range resp.Vulnerabilities {
+		byPURL[v.PURL] = v.Loaded
+	}
+	assert.Equal(t, map[string]string{first.Artifact.PURL: "yes", second.Artifact.PURL: "no"}, byPURL)
+}
+
+// When one report has a PURL for the package and the other has none, which
+// package the filtered report means cannot be told: the image's entries are
+// unknown, never yes, even with profiling complete.
+func TestLoaded_MissingPURLIsUnknown(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		image, filtered []v1beta1.Match
+	}{
+		{"filtered report without PURL", []v1beta1.Match{mavenParser("org.first"), mavenParser("org.second")}, []v1beta1.Match{mavenParser("")}},
+		{"image report without PURL", []v1beta1.Match{mavenParser("")}, []v1beta1.Match{mavenParser("org.first")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newMemReader(
+				imageReport("app-0001", testImageID, "7", tc.image...),
+				workloadReport("deployment-web-app", testImageID, helpersv1.Full, tc.filtered...),
+			)
+			resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-app", "loaded_only": false})
+			for _, v := range resp.Vulnerabilities {
+				if v.PURL == tc.filtered[0].Artifact.PURL {
+					assert.Equal(t, "yes", v.Loaded, "the filtered report's own entry")
+					continue
+				}
+				assert.Equal(t, "unknown", v.Loaded, v.PURL)
+			}
+			// The default answer keeps only the filtered report's own entry.
+			resp = loadedList(t, r, map[string]any{"manifest_name": "deployment-web-app"})
+			require.Len(t, resp.Vulnerabilities, 1)
+			assert.Equal(t, tc.filtered[0].Artifact.PURL, resp.Vulnerabilities[0].PURL)
+		})
+	}
+}
+
+// After a rescan with a newer scanner, the image report may write a loaded
+// package's PURL differently from the older filtered report. The filtered
+// report's PURL is then not in the image report, so it is not known to be
+// another package: unknown, not no.
+func TestLoaded_PURLWrittenDifferentlyIsUnknown(t *testing.T) {
+	old, rescanned := loadedCritical, loadedCritical
+	old.Artifact.PURL = "pkg:deb/debian/libssl3@3.0.11?arch=amd64"
+	rescanned.Artifact.PURL = "pkg:deb/debian/libssl3@3.0.11?arch=amd64&distro=debian-12"
+	r := newMemReader(
+		imageReport("nginx-0001", testImageID, "8", rescanned, idleHigh),
+		workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, old),
+	)
+	resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
+	byPURL := map[string]string{}
+	for _, v := range resp.Vulnerabilities {
+		byPURL[v.ID+" "+v.PURL] = v.Loaded
+	}
+	assert.Equal(t, map[string]string{
+		"CVE-2026-0001 " + old.Artifact.PURL:       "yes",
+		"CVE-2026-0001 " + rescanned.Artifact.PURL: "unknown",
+		"CVE-2026-0003 ":                           "no",
+	}, byPURL)
+}

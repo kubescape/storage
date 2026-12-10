@@ -131,6 +131,7 @@ func listVulnerabilitiesInManifest(r Reader) server.ToolHandlerFunc {
 			rt.Note = "the image's full report is not stored (yet), so only the loaded vulnerabilities are listed and counted"
 		default:
 			rt.ImageReport = image.Name
+			rt.addImageReport(image)
 			// The filtered report comes second, so that a vulnerability only
 			// it holds (from a newer scan, say) is still listed. Clip makes
 			// append copy, so the image report's matches are not changed.
@@ -157,25 +158,54 @@ type runtimeInfo struct {
 	ImageReport       string `json:"image_report,omitempty"`
 	ProfilingComplete bool   `json:"profiling_complete"`
 	Note              string `json:"note,omitempty"`
-	loaded            map[[4]string]bool
+	// loaded holds the filtered report's packages, PURL included; purls
+	// and imagePURLs hold, per package without its PURL, the PURLs the
+	// filtered and the image report give it ("" when they have none).
+	loaded     map[[5]string]bool
+	purls      map[[4]string]map[string]bool
+	imagePURLs map[[4]string]map[string]bool
 }
 
 func newRuntimeInfo(filtered *v1beta1.VulnerabilityManifest) *runtimeInfo {
 	rt := &runtimeInfo{
 		WorkloadReport:    filtered.Name,
 		ProfilingComplete: filtered.Annotations[helpersv1.CompletionMetadataKey] == helpersv1.Full,
-		loaded:            make(map[[4]string]bool, len(filtered.Spec.Payload.Matches)),
+		loaded:            make(map[[5]string]bool, len(filtered.Spec.Payload.Matches)),
+		purls:             make(map[[4]string]map[string]bool, len(filtered.Spec.Payload.Matches)),
 	}
 	for _, m := range filtered.Spec.Payload.Matches {
 		rt.loaded[loadedKey(m)] = true
+		k := packageKey(m)
+		if rt.purls[k] == nil {
+			rt.purls[k] = map[string]bool{}
+		}
+		rt.purls[k][m.Artifact.PURL] = true
 	}
 	return rt
 }
 
-// loadedKey identifies a vulnerable package in both reports. The PURL is left
-// out: the two reports come from two SBOMs of the same image, and a package
-// keeps its name, version and type in both.
-func loadedKey(m v1beta1.Match) [4]string {
+// addImageReport records the PURLs of the image report's packages.
+func (rt *runtimeInfo) addImageReport(image *v1beta1.VulnerabilityManifest) {
+	rt.imagePURLs = make(map[[4]string]map[string]bool, len(image.Spec.Payload.Matches))
+	for _, m := range image.Spec.Payload.Matches {
+		k := packageKey(m)
+		if rt.imagePURLs[k] == nil {
+			rt.imagePURLs[k] = map[string]bool{}
+		}
+		rt.imagePURLs[k][m.Artifact.PURL] = true
+	}
+}
+
+// loadedKey identifies a vulnerable package in both reports. kubevuln makes
+// the filtered report from packages of the image's SBOM, so a package keeps
+// its PURL in both, and the PURL tells apart packages that share a name,
+// version and type, such as org.first:parser and org.second:parser in Maven.
+func loadedKey(m v1beta1.Match) [5]string {
+	return [5]string{m.Vulnerability.ID, m.Artifact.Name, m.Artifact.Version, string(m.Artifact.Type), m.Artifact.PURL}
+}
+
+// packageKey is loadedKey without the PURL.
+func packageKey(m v1beta1.Match) [4]string {
 	return [4]string{m.Vulnerability.ID, m.Artifact.Name, m.Artifact.Version, string(m.Artifact.Type)}
 }
 
@@ -185,15 +215,33 @@ const (
 	loadedUnknown = "unknown"
 )
 
+// state is yes only for a package the filtered report names with the same
+// PURL. When the filtered report names the same CVE, name, version and type
+// under another PURL, that is another package only if the image report holds
+// it too (org.first:parser next to org.second:parser). Otherwise, or when
+// either side has no PURL, the two reports may write one package's PURL
+// differently (after a rescan with a newer scanner, say), so which package
+// the filtered report means cannot be told: the state is unknown, never yes
+// or no.
 func (rt *runtimeInfo) state(m v1beta1.Match) string {
-	switch {
-	case rt.loaded[loadedKey(m)]:
+	if rt.loaded[loadedKey(m)] {
 		return loadedYes
-	case rt.ProfilingComplete:
-		return loadedNo
-	default:
-		return loadedUnknown
 	}
+	k := packageKey(m)
+	if purls := rt.purls[k]; len(purls) > 0 {
+		if m.Artifact.PURL == "" {
+			return loadedUnknown
+		}
+		for purl := range purls {
+			if purl == "" || !rt.imagePURLs[k][purl] {
+				return loadedUnknown
+			}
+		}
+	}
+	if rt.ProfilingComplete {
+		return loadedNo
+	}
+	return loadedUnknown
 }
 
 // findImageReport returns the full report of the image a workload's filtered

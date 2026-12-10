@@ -151,7 +151,12 @@ workload) and:
   and per severity;
 - marks each entry `loaded`: `yes` (in the filtered report), `no` (not in it,
   and the container's profiling is complete) or `unknown` (profiling is not
-  complete yet);
+  complete yet). A package is matched by CVE, name, version, type and PURL, so
+  two packages that differ only in their PURL (`org.first:parser` and
+  `org.second:parser` in Maven) are told apart. When the filtered report names
+  the same package under a PURL that the image's report does not have, or
+  only one of the reports has a PURL, the entry is `unknown`: the reports may
+  come from scans that write the PURL differently;
 - names both reports in `runtime`, with a `note` when the image's report is
   not stored or the caller cannot list reports. The answer then has only the
   loaded vulnerabilities.
