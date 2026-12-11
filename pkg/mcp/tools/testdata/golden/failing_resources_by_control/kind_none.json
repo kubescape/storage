@@ -1,0 +1,31 @@
+{
+  "call": {
+    "name": "failing_resources_by_control",
+    "arguments": {
+      "control_id": "C-0016",
+      "kind": "Pod",
+      "namespace": "default"
+    }
+  },
+  "isError": false,
+  "response": {
+    "control": {
+      "id": "C-0016",
+      "severity": "Medium"
+    },
+    "namespace": "default",
+    "counts": {
+      "scanned": 2,
+      "by_status": {
+        "failed": 2
+      },
+      "failed_by_kind": {
+        "Deployment": 2
+      }
+    },
+    "total": 0,
+    "returned": 0,
+    "truncated": false,
+    "resources": []
+  }
+}

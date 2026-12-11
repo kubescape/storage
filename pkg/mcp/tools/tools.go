@@ -50,7 +50,10 @@ func Tools(r Reader, opts ...Option) []server.ServerTool {
 		{Tool: getContainerProfileTool, Handler: getContainerProfile(r)},
 	}
 	if sr, ok := r.(ConfigurationScanSummaryReader); ok {
-		tools = append(tools, server.ServerTool{Tool: listConfigurationScanSummariesTool, Handler: listConfigurationScanSummaries(sr)})
+		tools = append(tools,
+			server.ServerTool{Tool: listConfigurationScanSummariesTool, Handler: listConfigurationScanSummaries(sr)},
+			server.ServerTool{Tool: failingResourcesByControlTool, Handler: failingResourcesByControl(sr)},
+		)
 	}
 	for i := range tools {
 		if d, ok := o.namespaceDescriptions[tools[i].Tool.Name]; ok {
@@ -123,6 +126,7 @@ var sizeHints = map[string]string{
 	"list_configuration_security_scan_manifests": "lower limit and page with continue",
 	"get_configuration_security_scan_manifest":   "filter with status (for example failed) or min_severity, set summary to page through the controls without their rules, or set control_id to page through one control's paths with limit and offset",
 	"list_configuration_security_scan_summaries": "lower limit and page with continue, or filter with min_severity",
+	"failing_resources_by_control":               "lower limit, or narrow with kind (narrow_with gives the count of each)",
 	"list_container_profiles":                    "lower limit and page with continue",
 	"get_container_profile":                      "set section to get one list of the profile, and page it with limit and offset",
 }

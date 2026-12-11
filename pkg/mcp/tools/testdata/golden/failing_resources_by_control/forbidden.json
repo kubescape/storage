@@ -1,0 +1,14 @@
+{
+  "call": {
+    "name": "failing_resources_by_control",
+    "arguments": {
+      "control_id": "C-0016",
+      "namespace": "restricted"
+    }
+  },
+  "isError": true,
+  "response": {
+    "code": "RBAC_DENIED",
+    "message": "workloadconfigurationscansummaries.spdx.softwarecomposition.kubescape.io is forbidden: User \"system:serviceaccount:kagent:agent\" cannot list resource \"workloadconfigurationscansummaries\" in API group \"spdx.softwarecomposition.kubescape.io\" in the namespace \"restricted\""
+  }
+}

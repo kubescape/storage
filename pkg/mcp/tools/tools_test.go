@@ -109,15 +109,20 @@ func toolHandler(t *testing.T, r Reader, name string, opts ...Option) server.Too
 // A Reader that cannot read configuration scan summaries, such as one built
 // before they were added, still gets every other tool.
 func TestSummaryToolNeedsASummaryReader(t *testing.T) {
+	summaryTools := []string{"list_configuration_security_scan_summaries", "failing_resources_by_control"}
 	without := server.NewMCPServer("test", "0")
 	Register(without, &fakeReader{})
-	assert.Nil(t, without.GetTool("list_configuration_security_scan_summaries"))
+	for _, name := range summaryTools {
+		assert.Nil(t, without.GetTool(name))
+	}
 	assert.NotNil(t, without.GetTool("list_configuration_security_scan_manifests"))
 
 	with := server.NewMCPServer("test", "0")
 	Register(with, newMemReader())
-	assert.NotNil(t, with.GetTool("list_configuration_security_scan_summaries"))
-	assert.Len(t, with.ListTools(), len(without.ListTools())+1)
+	for _, name := range summaryTools {
+		assert.NotNil(t, with.GetTool(name))
+	}
+	assert.Len(t, with.ListTools(), len(without.ListTools())+len(summaryTools))
 }
 
 func TestContinueArg(t *testing.T) {
