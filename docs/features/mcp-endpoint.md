@@ -123,7 +123,7 @@ URL.
 | Tool | Arguments (required in bold) | Reads |
 |---|---|---|
 | `list_vulnerability_manifests` | `namespace`, `level` (`image`, `workload` or `both`), `limit`, `continue` | `vulnerabilitymanifests` |
-| `list_vulnerabilities_in_manifest` | **`manifest_name`**, `namespace`, `min_severity`, `fixable_only`, `include_details`, `limit`, `offset` | `vulnerabilitymanifests` |
+| `list_vulnerabilities_in_manifest` | **`manifest_name`**, `namespace`, `min_severity`, `fixable_only`, `loaded_only`, `include_details`, `limit`, `offset` | `vulnerabilitymanifests` |
 | `list_vulnerability_matches_for_cve` | **`manifest_name`**, **`cve_id`**, `namespace`, `limit`, `offset` | `vulnerabilitymanifests` |
 | `list_sboms` | `namespace`, `limit`, `continue` | `sbomsyfts` |
 | `list_sbom_packages` | **`sbom_name`**, `namespace`, `name`, `package_type`, `limit`, `offset` | `sbomsyfts` |
@@ -140,6 +140,34 @@ stricter filter, how many entries it would leave, for example
 `{"min_severity": {"Critical": 3, "High": 5}, "fixable_only": 4}`. An agent
 should narrow with those rather than page: every page it reads stays in its
 context.
+
+A workload's filtered report (`list_vulnerability_manifests` with `level`
+`workload`) holds only the vulnerabilities in packages loaded at runtime. For
+one, `list_vulnerabilities_in_manifest` also reads the full report of the same
+image (the report with the same `kubescape.io/image-id` that belongs to no
+workload) and:
+
+- counts every vulnerability of the image, with how many are `loaded`, overall
+  and per severity;
+- marks each entry `loaded`: `yes` (in the filtered report), `no` (not in it,
+  and the container's profiling is complete) or `unknown` (profiling is not
+  complete yet). A package is matched by CVE, name, version, type and PURL, so
+  two packages that differ only in their PURL (`org.first:parser` and
+  `org.second:parser` in Maven) are told apart. When the filtered report names
+  the same package under a PURL that the image's report does not have, or
+  only one of the reports has a PURL, the entry is `unknown`: the reports may
+  come from scans that write the PURL differently;
+- names both reports in `runtime`, with a `note` when the image's report is
+  not stored or the caller cannot list reports. The answer then has only the
+  loaded vulnerabilities.
+
+`loaded_only` defaults to `true` there, so the entries are the same as before.
+`loaded_only: false` also lists the image's other vulnerabilities. On any other
+report, `loaded_only: true` fails with a message that points to the workload
+reports. The `object_version` of such an answer covers both reports, so a
+rescan of either fails the next page with `OBJECT_CHANGED`. Finding the image's
+report needs `list` on `vulnerabilitymanifests`, which `kubescape-mcp-reader`
+grants.
 
 `list_*` tools return one page; pass the returned `continue` (or
 `next_offset` as `offset`) to get the next one. The tools that page with

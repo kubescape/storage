@@ -147,7 +147,7 @@ func TestObjectVersionOnEveryPagedTool(t *testing.T) {
 func TestListVulnerabilities_FixDataSourceWhenTheFixComesFromAnotherRecord(t *testing.T) {
 	high := vulnMatchFrom("debian:12", vulnMatch("CVE-2026-0001", "High", "openssl", "3.0.1", "not-fixed"))
 	fixed := vulnMatchFrom("nvd:cpe", vulnMatch("CVE-2026-0001", "Medium", "openssl", "3.0.1", "fixed", "3.0.2"))
-	resp := listVulnerabilities([]v1beta1.Match{high, fixed}, vulnerabilityListOptions{includeDetails: true, limit: 10})
+	resp := listVulnerabilities([]v1beta1.Match{high, fixed}, vulnerabilityListOptions{includeDetails: true, limit: 10}, nil)
 	require.Len(t, resp.Vulnerabilities, 1)
 	e := resp.Vulnerabilities[0]
 	assert.Equal(t, "High", e.Severity)
@@ -157,11 +157,11 @@ func TestListVulnerabilities_FixDataSourceWhenTheFixComesFromAnotherRecord(t *te
 
 	// One record for both: no second source.
 	both := vulnMatchFrom("debian:12", vulnMatch("CVE-2026-0001", "High", "openssl", "3.0.1", "fixed", "3.0.2"))
-	resp = listVulnerabilities([]v1beta1.Match{both, fixed}, vulnerabilityListOptions{includeDetails: true, limit: 10})
+	resp = listVulnerabilities([]v1beta1.Match{both, fixed}, vulnerabilityListOptions{includeDetails: true, limit: 10}, nil)
 	assert.Empty(t, resp.Vulnerabilities[0].FixDataSource)
 
 	// Without details neither source is shown.
-	resp = listVulnerabilities([]v1beta1.Match{high, fixed}, vulnerabilityListOptions{limit: 10})
+	resp = listVulnerabilities([]v1beta1.Match{high, fixed}, vulnerabilityListOptions{limit: 10}, nil)
 	assert.Empty(t, resp.Vulnerabilities[0].DataSource)
 	assert.Empty(t, resp.Vulnerabilities[0].FixDataSource)
 }

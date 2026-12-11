@@ -297,7 +297,7 @@ func TestListVulnerabilities_SamePackageNameWithDifferentTypesStaysSeparate(t *t
 	deb := vulnMatch("CVE-2026-0010", "High", "requests", "2.25.1", "not-fixed")
 	python := vulnMatch("CVE-2026-0010", "High", "requests", "2.25.1", "not-fixed")
 	python.Artifact.Type = "python"
-	resp := listVulnerabilities([]v1beta1.Match{python, deb}, vulnerabilityListOptions{limit: 10})
+	resp := listVulnerabilities([]v1beta1.Match{python, deb}, vulnerabilityListOptions{limit: 10}, nil)
 	require.Len(t, resp.Vulnerabilities, 2)
 	assert.Equal(t, "deb", resp.Vulnerabilities[0].PackageType)
 	assert.Equal(t, "python", resp.Vulnerabilities[1].PackageType)
@@ -319,7 +319,7 @@ func TestListVulnerabilities_DuplicateKeepsMostSevere(t *testing.T) {
 				{limit: 10, minSeverity: severityCritical},
 				{limit: 10, fixableOnly: true},
 			} {
-				resp := listVulnerabilities(matches, opts)
+				resp := listVulnerabilities(matches, opts, nil)
 				require.Len(t, resp.Vulnerabilities, 1)
 				assert.Equal(t, "Critical", resp.Vulnerabilities[0].Severity)
 				assert.Equal(t, []string{"3.0.7"}, resp.Vulnerabilities[0].Fix.Versions)
@@ -331,7 +331,7 @@ func TestListVulnerabilities_DuplicateKeepsMostSevere(t *testing.T) {
 func TestListVulnerabilities_EmptyPackageTypeIsStillSerialized(t *testing.T) {
 	m := vulnMatch("CVE-2026-0030", "Low", "busybox", "1.36", "unknown")
 	m.Artifact.Type = ""
-	out, err := json.Marshal(listVulnerabilities([]v1beta1.Match{m}, vulnerabilityListOptions{limit: 10}))
+	out, err := json.Marshal(listVulnerabilities([]v1beta1.Match{m}, vulnerabilityListOptions{limit: 10}, nil))
 	require.NoError(t, err)
 	assert.Contains(t, string(out), `"package_type":""`)
 }
@@ -414,14 +414,14 @@ func TestListVulnerabilities_DuplicatesAreOrderIndependent(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			fixable := tt.wantFix.State == "fixed"
 			for _, order := range permutations(tt.matches) {
-				all := listVulnerabilities(order, vulnerabilityListOptions{limit: 10, includeDetails: true})
+				all := listVulnerabilities(order, vulnerabilityListOptions{limit: 10, includeDetails: true}, nil)
 				require.Len(t, all.Vulnerabilities, 1)
 				got := all.Vulnerabilities[0]
 				assert.Equal(t, tt.wantSeverity, got.Severity)
 				assert.Equal(t, tt.wantFix, got.Fix)
 				assert.Equal(t, tt.wantSource, got.DataSource)
 
-				onlyFixable := listVulnerabilities(order, vulnerabilityListOptions{limit: 10, fixableOnly: true})
+				onlyFixable := listVulnerabilities(order, vulnerabilityListOptions{limit: 10, fixableOnly: true}, nil)
 				if fixable {
 					assert.Equal(t, 1, onlyFixable.Total)
 				} else {
@@ -445,7 +445,7 @@ func TestListVulnerabilitiesCountsUnclassifiedAndFilteredOut(t *testing.T) {
 		}
 	}
 	resp := listVulnerabilities([]v1beta1.Match{m("CVE-1", "Critical", true), m("CVE-2", "", false), m("CVE-3", "Low", false)},
-		vulnerabilityListOptions{minSeverity: severityHigh, limit: 100})
+		vulnerabilityListOptions{minSeverity: severityHigh, limit: 100}, nil)
 	assert.Equal(t, 1, resp.Total)
 	assert.Equal(t, vulnerabilityCounts{All: 3, Fixable: 1, BySeverity: map[string]severityCount{
 		"Critical": {All: 1, Fixable: 1}, "Unknown": {All: 1}, "Low": {All: 1},

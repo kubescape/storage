@@ -1,0 +1,82 @@
+{
+  "call": {
+    "name": "list_vulnerabilities_in_manifest",
+    "arguments": {
+      "limit": 1,
+      "loaded_only": false,
+      "manifest_name": "deployment-web-nginx-8b1f2c",
+      "namespace": "kubescape"
+    }
+  },
+  "isError": false,
+  "response": {
+    "total": 8,
+    "returned": 1,
+    "truncated": true,
+    "next_offset": 1,
+    "counts": {
+      "all": 8,
+      "fixable": 4,
+      "loaded": 3,
+      "by_severity": {
+        "Critical": {
+          "all": 3,
+          "fixable": 3,
+          "loaded": 3
+        },
+        "High": {
+          "all": 2,
+          "fixable": 1,
+          "loaded": 0
+        },
+        "Low": {
+          "all": 1,
+          "fixable": 0,
+          "loaded": 0
+        },
+        "Medium": {
+          "all": 1,
+          "fixable": 0,
+          "loaded": 0
+        },
+        "Negligible": {
+          "all": 1,
+          "fixable": 0,
+          "loaded": 0
+        }
+      }
+    },
+    "narrow_with": {
+      "min_severity": {
+        "Critical": 3,
+        "High": 5,
+        "Low": 7,
+        "Medium": 6
+      },
+      "fixable_only": 4,
+      "loaded_only": 3
+    },
+    "runtime": {
+      "workload_report": "deployment-web-nginx-8b1f2c",
+      "image_report": "nginx-32fdf9",
+      "profiling_complete": false
+    },
+    "vulnerabilities": [
+      {
+        "id": "CVE-2017-12424",
+        "severity": "Critical",
+        "package": "login",
+        "version": "1:4.4-4.1",
+        "package_type": "deb",
+        "purl": "pkg:deb/debian/login@1:4.4-4.1?arch=amd64\u0026upstream=shadow\u0026distro=debian-9",
+        "fix": {
+          "versions": [
+            "1:4.4-4.1+deb9u1"
+          ],
+          "state": "fixed"
+        },
+        "loaded": "yes"
+      }
+    ]
+  }
+}

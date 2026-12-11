@@ -12,14 +12,41 @@
     "returned": 3,
     "truncated": false,
     "counts": {
-      "all": 3,
-      "fixable": 3,
+      "all": 8,
+      "fixable": 4,
+      "loaded": 3,
       "by_severity": {
         "Critical": {
           "all": 3,
-          "fixable": 3
+          "fixable": 3,
+          "loaded": 3
+        },
+        "High": {
+          "all": 2,
+          "fixable": 1,
+          "loaded": 0
+        },
+        "Low": {
+          "all": 1,
+          "fixable": 0,
+          "loaded": 0
+        },
+        "Medium": {
+          "all": 1,
+          "fixable": 0,
+          "loaded": 0
+        },
+        "Negligible": {
+          "all": 1,
+          "fixable": 0,
+          "loaded": 0
         }
       }
+    },
+    "runtime": {
+      "workload_report": "deployment-web-nginx-8b1f2c",
+      "image_report": "nginx-32fdf9",
+      "profiling_complete": false
     },
     "vulnerabilities": [
       {
@@ -34,7 +61,8 @@
             "1:4.4-4.1+deb9u1"
           ],
           "state": "fixed"
-        }
+        },
+        "loaded": "yes"
       },
       {
         "id": "CVE-2017-12424",
@@ -48,7 +76,8 @@
             "1:4.4-4.1+deb9u1"
           ],
           "state": "fixed"
-        }
+        },
+        "loaded": "yes"
       },
       {
         "id": "CVE-2017-15670",
@@ -62,7 +91,8 @@
             "2.24-11+deb9u4"
           ],
           "state": "fixed"
-        }
+        },
+        "loaded": "yes"
       }
     ]
   }
