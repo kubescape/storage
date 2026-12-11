@@ -151,15 +151,23 @@ workload) and:
   and per severity;
 - marks each entry `loaded`: `yes` (in the filtered report), `no` (not in it,
   and the container's profiling is complete) or `unknown` (profiling is not
-  complete yet). A package is matched by CVE, name, version, type and PURL, so
+  complete yet, or the container's profile cannot be read). Profiling is
+  complete when the container's profile (the ContainerProfile with the
+  filtered report's name, in the workload's namespace) has
+  `kubescape.io/status: completed` and the container was watched from its
+  start (`kubescape.io/completion: complete` on the report and the profile).
+  Node-agent sets that completion as soon as it starts watching, and kubevuln
+  makes filtered reports while the profile is still learning (`ready`), so
+  the completion alone does not say that profiling is complete. A package is matched by CVE, name, version, type and PURL, so
   two packages that differ only in their PURL (`org.first:parser` and
   `org.second:parser` in Maven) are told apart. When the filtered report names
   the same package under a PURL that the image's report does not have, or
   only one of the reports has a PURL, the entry is `unknown`: the reports may
   come from scans that write the PURL differently;
 - names both reports in `runtime`, with a `note` when the image's report is
-  not stored or the caller cannot list reports. The answer then has only the
-  loaded vulnerabilities.
+  not stored or the caller cannot list reports (the answer then has only the
+  loaded vulnerabilities), or when the container's profile is not stored or
+  the caller cannot read it.
 
 `loaded_only` defaults to `true` there, so the entries are the same as before.
 `loaded_only: false` also lists the image's other vulnerabilities. On any other
@@ -167,7 +175,9 @@ report, `loaded_only: true` fails with a message that points to the workload
 reports. The `object_version` of such an answer covers both reports, so a
 rescan of either fails the next page with `OBJECT_CHANGED`. Finding the image's
 report needs `list` on `vulnerabilitymanifests`, which `kubescape-mcp-reader`
-grants.
+grants; reading the container's profile needs `get` on `containerprofiles` in
+the workload's namespace, which `kubescape-mcp-runtime-reader` grants. Without
+it, the entries that are not loaded are `unknown`.
 
 `list_*` tools return one page; pass the returned `continue` (or
 `next_offset` as `offset`) to get the next one. The tools that page with

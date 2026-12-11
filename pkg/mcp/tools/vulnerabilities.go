@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/armosec/utils-k8s-go/wlid"
 	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition/v1beta1"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -120,15 +121,18 @@ func listVulnerabilitiesInManifest(r Reader) server.ToolHandlerFunc {
 		// A workload's filtered report: pair it with its image's full report,
 		// which holds the vulnerabilities in packages that are not loaded.
 		rt := newRuntimeInfo(manifest)
+		if err := rt.readProfile(ctx, r, manifest); err != nil {
+			return readError(err)
+		}
 		matches := manifest.Spec.Payload.Matches
 		image, err := findImageReport(ctx, r, manifest)
 		switch {
 		case apierrors.IsForbidden(err):
-			rt.Note = fmt.Sprintf("the image's full report could not be read (%v), so only the loaded vulnerabilities are listed and counted", err)
+			rt.addNote(fmt.Sprintf("the image's full report could not be read (%v), so only the loaded vulnerabilities are listed and counted", err))
 		case err != nil:
 			return readError(err)
 		case image == nil:
-			rt.Note = "the image's full report is not stored (yet), so only the loaded vulnerabilities are listed and counted"
+			rt.addNote("the image's full report is not stored (yet), so only the loaded vulnerabilities are listed and counted")
 		default:
 			rt.ImageReport = image.Name
 			rt.addImageReport(image)
@@ -152,7 +156,8 @@ func listVulnerabilitiesInManifest(r Reader) server.ToolHandlerFunc {
 
 // runtimeInfo says which vulnerabilities of a workload's container are in
 // packages loaded at runtime: those in its filtered report. The others are
-// not loaded once the container's profiling is complete, and unknown before.
+// not loaded once the container's profiling is complete (see readProfile),
+// and unknown before.
 type runtimeInfo struct {
 	WorkloadReport    string `json:"workload_report"`
 	ImageReport       string `json:"image_report,omitempty"`
@@ -182,6 +187,51 @@ func newRuntimeInfo(filtered *v1beta1.VulnerabilityManifest) *runtimeInfo {
 		rt.purls[k][m.Artifact.PURL] = true
 	}
 	return rt
+}
+
+// readProfile sets ProfilingComplete from the container's profile. The
+// filtered report's kubescape.io/completion only says that the container was
+// watched from its start: node-agent sets it as soon as it starts watching.
+// Whether learning has finished is the profile's kubescape.io/status, "ready"
+// while learning and "completed" at the end, which kubevuln does not copy
+// onto the report; it makes filtered reports from learning profiles too. So
+// a package not in the filtered report is not loaded only when the profile
+// is completed; before that it may just not have been loaded yet. The
+// profile has the filtered report's name (both are named after the
+// container's instance ID) and is stored in the workload's namespace. When
+// it cannot be read, the others are unknown and a note says why.
+func (rt *runtimeInfo) readProfile(ctx context.Context, r Reader, filtered *v1beta1.VulnerabilityManifest) error {
+	if !rt.ProfilingComplete {
+		return nil
+	}
+	rt.ProfilingComplete = false
+	namespace := wlid.GetNamespaceFromWlid(filtered.Annotations[helpersv1.WlidMetadataKey])
+	if namespace == "" {
+		rt.addNote("the filtered report names no workload, so its container's profile cannot be read; the vulnerabilities not in the filtered report are unknown, not no")
+		return nil
+	}
+	profile, err := r.GetContainerProfile(ctx, namespace, filtered.Name)
+	switch {
+	case apierrors.IsNotFound(err):
+		rt.addNote(fmt.Sprintf("the container's profile %s/%s is not stored, so whether its profiling is complete is not known; the vulnerabilities not in the filtered report are unknown, not no", namespace, filtered.Name))
+		return nil
+	case apierrors.IsForbidden(err):
+		rt.addNote(fmt.Sprintf("the container's profile could not be read (%v), so whether its profiling is complete is not known; the vulnerabilities not in the filtered report are unknown, not no", err))
+		return nil
+	case err != nil:
+		return err
+	}
+	rt.ProfilingComplete = profile.Annotations[helpersv1.StatusMetadataKey] == helpersv1.Completed &&
+		profile.Annotations[helpersv1.CompletionMetadataKey] == helpersv1.Full
+	return nil
+}
+
+// addNote adds a note to the ones already there.
+func (rt *runtimeInfo) addNote(note string) {
+	if rt.Note != "" {
+		rt.Note += "; "
+	}
+	rt.Note += note
 }
 
 // addImageReport records the PURLs of the image report's packages.
