@@ -1,0 +1,38 @@
+{
+  "call": {
+    "name": "failing_resources_by_control",
+    "arguments": {
+      "control_id": "C-0053",
+      "namespace": "kubescape"
+    }
+  },
+  "isError": false,
+  "response": {
+    "control": {
+      "id": "C-0053",
+      "severity": "Medium"
+    },
+    "namespace": "kubescape",
+    "counts": {
+      "scanned": 1,
+      "by_status": {
+        "failed": 1
+      },
+      "failed_by_kind": {
+        "ServiceAccount": 1
+      }
+    },
+    "total": 1,
+    "returned": 1,
+    "truncated": false,
+    "resources": [
+      {
+        "namespace": "kubescape",
+        "manifest_name": "serviceaccount-local-path-provisioner-service-account-clusterrole-local-path-provisioner-role-clusterrolebinding-local-path-provisioner-bind",
+        "kind": "ServiceAccount",
+        "name_label": "local-path-provisioner-service-account",
+        "workload_namespace": "local-path-storage"
+      }
+    ]
+  }
+}

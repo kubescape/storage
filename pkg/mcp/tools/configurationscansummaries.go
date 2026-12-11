@@ -132,23 +132,41 @@ func configurationScanSummaryEntries(items []v1beta1.WorkloadConfigurationScanSu
 			}
 			return strings.Compare(a.ID, b.ID)
 		})
-		labels := item.GetLabels()
-		entry := configurationScanSummaryEntry{
-			Namespace:         item.Namespace,
-			ManifestName:      item.Name,
-			Kind:              labels[helpersv1.RelatedKindMetadataKey],
-			WorkloadNamespace: labels[helpersv1.RelatedNamespaceMetadataKey],
+		id := summaryResource(&item)
+		entries = append(entries, configurationScanSummaryEntry{
+			Namespace:         id.Namespace,
+			ManifestName:      id.ManifestName,
+			Kind:              id.Kind,
+			Name:              id.Name,
+			NameLabel:         id.NameLabel,
+			WorkloadNamespace: id.WorkloadNamespace,
 			FailedControls:    failed,
 			StatusCounts:      counts,
-		}
-		if name, ok := resourceNameFromWlid(item.GetAnnotations()[helpersv1.WlidMetadataKey], entry.Kind); ok {
-			entry.Name = name
-		} else {
-			entry.NameLabel = labels[helpersv1.RelatedNameMetadataKey]
-		}
-		entries = append(entries, entry)
+		})
 	}
 	return entries
+}
+
+// summaryResource is the resource a summary is about. For RBAC and
+// cluster-scoped resources the summary is stored in Kubescape's namespace, so
+// Namespace is not the resource's namespace. Name is the exact resource name,
+// set only when the WLID annotation names the resource; otherwise NameLabel
+// holds the name label, which the producer turns into a valid label value, so
+// it may differ.
+func summaryResource(item *v1beta1.WorkloadConfigurationScanSummary) failingResource {
+	labels := item.GetLabels()
+	r := failingResource{
+		Namespace:         item.Namespace,
+		ManifestName:      item.Name,
+		Kind:              labels[helpersv1.RelatedKindMetadataKey],
+		WorkloadNamespace: labels[helpersv1.RelatedNamespaceMetadataKey],
+	}
+	if name, ok := resourceNameFromWlid(item.GetAnnotations()[helpersv1.WlidMetadataKey], r.Kind); ok {
+		r.Name = name
+	} else {
+		r.NameLabel = labels[helpersv1.RelatedNameMetadataKey]
+	}
+	return r
 }
 
 // resourceNameFromWlid returns the name in a WLID such as

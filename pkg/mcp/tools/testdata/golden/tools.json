@@ -6,6 +6,40 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
+    "description": "List the resources that fail one configuration control, such as C-0016, in a namespace, read from the configuration scan summaries that Kubescape stores on every install. The answer starts with counts over every resource whose summary includes the control: by status, and the failing ones by kind. Then it lists up to limit failing resources, sorted by kind, namespace and name. When it is truncated, narrow_with gives how many failing resources each kind would leave: narrow with kind rather than reading every resource. A control that no summary in the namespace includes is answered with zero counts and a note. To read every resource of a kind beyond the maximum limit, page through list_configuration_security_scan_summaries. For a resource's failed paths and how to fix them, use get_configuration_security_scan_manifest with control_id (stored only when continuous scanning is enabled).",
+    "inputSchema": {
+      "properties": {
+        "control_id": {
+          "description": "The control's ID, for example C-0016 (case is ignored)",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Only list failing resources of this kind, for example Deployment (optional, case is ignored). The counts are over every kind",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Maximum number of failing resources to list (optional, default 50, maximum 500)",
+          "type": "number"
+        },
+        "namespace": {
+          "description": "Namespace to read (optional, defaults to the namespace in the endpoint's URL). A workload's summary is stored in the workload's namespace; summaries of cluster-scoped and RBAC resources are in Kubescape's own namespace (usually kubescape)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "control_id"
+      ],
+      "type": "object"
+    },
+    "name": "failing_resources_by_control"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "description": "Get details of a specific security configuration scan result. Most controls in a result usually passed; set status to \"failed\" to get only the controls that need fixing. If the answer is too large, set summary to list the controls without their rules, then set control_id to page through one control's paths and rules.",
     "inputSchema": {
       "properties": {
