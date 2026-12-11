@@ -34,6 +34,12 @@ type IgnoreRuleApplyConfiguration struct {
 	// suppression, in VEX vocabulary.
 	Justification   *string `json:"justification,omitempty"`
 	ImpactStatement *string `json:"impactStatement,omitempty"`
+	// SourceUID and SourceGeneration are the UID and metadata.generation of
+	// that object when the suppression was evaluated, so that a reader can
+	// tell whether it was since deleted, recreated under the same name, or
+	// changed. Empty on suppressions stored before they were recorded.
+	SourceUID        *string `json:"sourceUID,omitempty"`
+	SourceGeneration *int64  `json:"sourceGeneration,omitempty"`
 }
 
 // IgnoreRuleApplyConfiguration constructs a declarative configuration of the IgnoreRule type for use with
@@ -103,5 +109,21 @@ func (b *IgnoreRuleApplyConfiguration) WithJustification(value string) *IgnoreRu
 // If called multiple times, the ImpactStatement field is set to the value of the last call.
 func (b *IgnoreRuleApplyConfiguration) WithImpactStatement(value string) *IgnoreRuleApplyConfiguration {
 	b.ImpactStatement = &value
+	return b
+}
+
+// WithSourceUID sets the SourceUID field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the SourceUID field is set to the value of the last call.
+func (b *IgnoreRuleApplyConfiguration) WithSourceUID(value string) *IgnoreRuleApplyConfiguration {
+	b.SourceUID = &value
+	return b
+}
+
+// WithSourceGeneration sets the SourceGeneration field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the SourceGeneration field is set to the value of the last call.
+func (b *IgnoreRuleApplyConfiguration) WithSourceGeneration(value int64) *IgnoreRuleApplyConfiguration {
+	b.SourceGeneration = &value
 	return b
 }

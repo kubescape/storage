@@ -3021,6 +3021,8 @@ func autoConvert_v1beta1_IgnoreRule_To_softwarecomposition_IgnoreRule(in *Ignore
 	out.SourceNamespace = in.SourceNamespace
 	out.Justification = in.Justification
 	out.ImpactStatement = in.ImpactStatement
+	out.SourceUID = in.SourceUID
+	out.SourceGeneration = in.SourceGeneration
 	return nil
 }
 
@@ -3038,6 +3040,8 @@ func autoConvert_softwarecomposition_IgnoreRule_To_v1beta1_IgnoreRule(in *softwa
 	out.SourceNamespace = in.SourceNamespace
 	out.Justification = in.Justification
 	out.ImpactStatement = in.ImpactStatement
+	out.SourceUID = in.SourceUID
+	out.SourceGeneration = in.SourceGeneration
 	return nil
 }
 

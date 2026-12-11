@@ -105,6 +105,12 @@ type IgnoreRule struct {
 	// suppression, in VEX vocabulary.
 	Justification   string `json:"justification,omitempty" protobuf:"bytes,7,opt,name=justification"`
 	ImpactStatement string `json:"impactStatement,omitempty" protobuf:"bytes,8,opt,name=impactstatement"`
+	// SourceUID and SourceGeneration are the UID and metadata.generation of
+	// that object when the suppression was evaluated, so that a reader can
+	// tell whether it was since deleted, recreated under the same name, or
+	// changed. Empty on suppressions stored before they were recorded.
+	SourceUID        string `json:"sourceUID,omitempty" protobuf:"bytes,9,opt,name=sourceuid"`
+	SourceGeneration int64  `json:"sourceGeneration,omitempty" protobuf:"varint,10,opt,name=sourcegeneration"`
 }
 
 type IgnoreRulePackage struct {

@@ -105,6 +105,12 @@ type IgnoreRule struct {
 	// suppression, in VEX vocabulary.
 	Justification   string
 	ImpactStatement string
+	// SourceUID and SourceGeneration are the UID and metadata.generation of
+	// that object when the suppression was evaluated, so that a reader can
+	// tell whether it was since deleted, recreated under the same name, or
+	// changed. Empty on suppressions stored before they were recorded.
+	SourceUID        string
+	SourceGeneration int64
 }
 
 type IgnoreRulePackage struct {

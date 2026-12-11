@@ -2507,6 +2507,19 @@ func schema_pkg_apis_softwarecomposition_v1beta1_IgnoreRule(ref common.Reference
 							Format: "",
 						},
 					},
+					"sourceUID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "SourceUID and SourceGeneration are the UID and metadata.generation of that object when the suppression was evaluated, so that a reader can tell whether it was since deleted, recreated under the same name, or changed. Empty on suppressions stored before they were recorded.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"sourceGeneration": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"integer"},
+							Format: "int64",
+						},
+					},
 				},
 			},
 		},
