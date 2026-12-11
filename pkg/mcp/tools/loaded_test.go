@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"testing"
 
-	"github.com/armosec/utils-k8s-go/wlid"
 	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition/v1beta1"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -53,26 +53,13 @@ func workloadReport(name, imageID, completion string, matches ...v1beta1.Match) 
 	return m
 }
 
-// containerProfile is a container's profile as storage keeps it: named like
-// the container's filtered report, in the workload's namespace.
-func containerProfile(namespace, name, status, completion string) v1beta1.ContainerProfile {
-	return v1beta1.ContainerProfile{ObjectMeta: metav1.ObjectMeta{
-		Name: name, Namespace: namespace,
-		Annotations: map[string]string{helpersv1.StatusMetadataKey: status, helpersv1.CompletionMetadataKey: completion},
-	}}
-}
-
-// loadedReader holds the reports and, for each filtered report made from a
-// container watched from its start, that container's profile with its
-// learning finished.
-func loadedReader(manifests ...v1beta1.VulnerabilityManifest) *memReader {
-	r := newMemReader(manifests...)
-	for _, m := range manifests {
-		if m.Labels[helpersv1.ContextMetadataKey] == helpersv1.ContextMetadataKeyFiltered && m.Annotations[helpersv1.CompletionMetadataKey] == helpersv1.Full {
-			r.profiles = append(r.profiles, containerProfile(wlid.GetNamespaceFromWlid(m.Annotations[helpersv1.WlidMetadataKey]), m.Name, helpersv1.Completed, helpersv1.Full))
-		}
-	}
-	return r
+// completedReport is a filtered report kubevuln made from the container's
+// profile once it had finished learning: watched from the container's start,
+// status completed.
+func completedReport(name, imageID string, matches ...v1beta1.Match) v1beta1.VulnerabilityManifest {
+	m := workloadReport(name, imageID, helpersv1.Full, matches...)
+	m.Annotations[profileStatusAnnotation] = helpersv1.Completed
+	return m
 }
 
 var (
@@ -109,9 +96,9 @@ func loadedStates(resp vulnerabilityListResponse) map[string]string {
 }
 
 func TestLoaded_CompleteProfilingMarksOthersNotLoaded(t *testing.T) {
-	r := loadedReader(
+	r := newMemReader(
 		imageReport("nginx-0001", testImageID, "7", loadedCritical, idleCritical, idleHigh),
-		workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical),
+		completedReport("deployment-web-nginx", testImageID, loadedCritical),
 	)
 
 	// Default: only the loaded entries, as before, but counted against the image.
@@ -137,7 +124,7 @@ func TestLoaded_CompleteProfilingMarksOthersNotLoaded(t *testing.T) {
 func TestLoaded_PartialOrMissingProfilingIsUnknown(t *testing.T) {
 	for _, completion := range []string{helpersv1.Partial, ""} {
 		t.Run(fmt.Sprintf("completion=%q", completion), func(t *testing.T) {
-			r := loadedReader(
+			r := newMemReader(
 				imageReport("nginx-0001", testImageID, "7", loadedCritical, idleCritical),
 				workloadReport("deployment-web-nginx", testImageID, completion, loadedCritical),
 			)
@@ -156,9 +143,9 @@ func TestLoaded_OnlyInFilteredReportIsKept(t *testing.T) {
 	// not (scanned at another time, with another database): it is listed and
 	// counted, as loaded.
 	newer := vulnMatch("CVE-2026-0009", "High", "zlib1g", "1.2.13", "fixed", "1.2.13+1")
-	r := loadedReader(
+	r := newMemReader(
 		imageReport("nginx-0001", testImageID, "7", loadedCritical, idleHigh),
-		workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical, newer),
+		completedReport("deployment-web-nginx", testImageID, loadedCritical, newer),
 	)
 	resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
 	assert.Equal(t, map[string]string{"CVE-2026-0001/libssl3": "yes", "CVE-2026-0003/tar": "no", "CVE-2026-0009/zlib1g": "yes"}, loadedStates(resp))
@@ -169,14 +156,14 @@ func TestLoaded_OnlyInFilteredReportIsKept(t *testing.T) {
 func TestLoaded_ImageReportNotFound(t *testing.T) {
 	for name, image := range map[string]v1beta1.VulnerabilityManifest{
 		"other image":         imageReport("redis-0002", "docker.io/library/redis@sha256:0002", "3", idleHigh),
-		"workload, not image": workloadReport("other-workload", testImageID, helpersv1.Full, idleHigh),
+		"workload, not image": completedReport("other-workload", testImageID, idleHigh),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if image.Labels[helpersv1.ContextMetadataKey] == helpersv1.ContextMetadataKeyFiltered {
 				// A relevancy-off workload report: non-filtered, with a WLID.
 				image.Labels[helpersv1.ContextMetadataKey] = helpersv1.ContextMetadataKeyNonFiltered
 			}
-			r := loadedReader(image, workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical))
+			r := newMemReader(image, completedReport("deployment-web-nginx", testImageID, loadedCritical))
 			resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
 			assert.Equal(t, map[string]string{"CVE-2026-0001/libssl3": "yes"}, loadedStates(resp))
 			assert.Empty(t, resp.Runtime.ImageReport)
@@ -187,18 +174,18 @@ func TestLoaded_ImageReportNotFound(t *testing.T) {
 }
 
 func TestLoaded_NoImageIDAnnotation(t *testing.T) {
-	w := workloadReport("deployment-web-nginx", "", helpersv1.Full, loadedCritical)
-	r := loadedReader(imageReport("nginx-0001", "", "7", loadedCritical, idleHigh), w)
+	w := completedReport("deployment-web-nginx", "", loadedCritical)
+	r := newMemReader(imageReport("nginx-0001", "", "7", loadedCritical, idleHigh), w)
 	resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
 	assert.Equal(t, map[string]string{"CVE-2026-0001/libssl3": "yes"}, loadedStates(resp))
 	assert.Contains(t, resp.Runtime.Note, "not stored")
 }
 
 func TestLoaded_SeveralImageReportsTakesFirstByName(t *testing.T) {
-	r := loadedReader(
+	r := newMemReader(
 		imageReport("nginx-b", testImageID, "2", loadedCritical, idleHigh),
 		imageReport("nginx-a", testImageID, "1", loadedCritical, idleCritical),
-		workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical),
+		completedReport("deployment-web-nginx", testImageID, loadedCritical),
 	)
 	resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
 	assert.Equal(t, "nginx-a", resp.Runtime.ImageReport)
@@ -212,8 +199,8 @@ func TestLoaded_SearchPagesThroughManyReports(t *testing.T) {
 	}
 	manifests = append(manifests,
 		imageReport("zz-nginx", testImageID, "9", loadedCritical, idleHigh),
-		workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical))
-	resp := loadedList(t, loadedReader(manifests...), map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
+		completedReport("deployment-web-nginx", testImageID, loadedCritical))
+	resp := loadedList(t, newMemReader(manifests...), map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
 	assert.Equal(t, "zz-nginx", resp.Runtime.ImageReport)
 	assert.Equal(t, map[string]string{"CVE-2026-0001/libssl3": "yes", "CVE-2026-0003/tar": "no"}, loadedStates(resp))
 }
@@ -229,9 +216,9 @@ func (r listErrReader) ListVulnerabilityManifests(context.Context, string, metav
 }
 
 func TestLoaded_ImageReportSearchErrors(t *testing.T) {
-	base := loadedReader(
+	base := newMemReader(
 		imageReport("nginx-0001", testImageID, "7", loadedCritical, idleHigh),
-		workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical),
+		completedReport("deployment-web-nginx", testImageID, loadedCritical),
 	)
 
 	// A caller allowed to get the workload's report but not to list reports
@@ -250,7 +237,7 @@ func TestLoaded_ImageReportSearchErrors(t *testing.T) {
 
 func TestLoaded_ObjectVersionCoversBothReports(t *testing.T) {
 	image := imageReport("nginx-0001", testImageID, "7", loadedCritical, idleCritical, idleHigh)
-	r := loadedReader(image, workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical))
+	r := newMemReader(image, completedReport("deployment-web-nginx", testImageID, loadedCritical))
 	first := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false, "limit": 1.0})
 	require.NotNil(t, first.NextOffset)
 
@@ -271,7 +258,7 @@ func TestLoaded_ObjectVersionCoversBothReports(t *testing.T) {
 func TestLoaded_NotAFilteredReport(t *testing.T) {
 	relevancyOff := workloadReport("deployment-api-nginx", testImageID, "", idleHigh)
 	relevancyOff.Labels[helpersv1.ContextMetadataKey] = helpersv1.ContextMetadataKeyNonFiltered
-	r := loadedReader(imageReport("nginx-0001", testImageID, "7", loadedCritical, idleHigh), relevancyOff)
+	r := newMemReader(imageReport("nginx-0001", testImageID, "7", loadedCritical, idleHigh), relevancyOff)
 
 	for _, name := range []string{"nginx-0001", "deployment-api-nginx"} {
 		t.Run(name, func(t *testing.T) {
@@ -294,9 +281,9 @@ func TestLoaded_NotAFilteredReport(t *testing.T) {
 }
 
 func TestLoaded_NullIsTheDefault(t *testing.T) {
-	r := loadedReader(
+	r := newMemReader(
 		imageReport("nginx-0001", testImageID, "7", loadedCritical, idleHigh),
-		workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical),
+		completedReport("deployment-web-nginx", testImageID, loadedCritical),
 	)
 	resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": nil})
 	assert.Equal(t, []string{"CVE-2026-0001/libssl3"}, entryKeys(resp))
@@ -305,16 +292,16 @@ func TestLoaded_NullIsTheDefault(t *testing.T) {
 }
 
 func TestLoaded_InvalidArgument(t *testing.T) {
-	r := loadedReader(workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical))
+	r := newMemReader(completedReport("deployment-web-nginx", testImageID, loadedCritical))
 	res := callLoaded(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": "yes"})
 	require.True(t, res.IsError)
 	assert.Contains(t, resultText(t, res), "loaded_only must be a boolean")
 }
 
 func TestLoaded_NarrowWithOffersLoadedOnly(t *testing.T) {
-	r := loadedReader(
+	r := newMemReader(
 		imageReport("nginx-0001", testImageID, "7", loadedCritical, idleCritical, idleHigh),
-		workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical),
+		completedReport("deployment-web-nginx", testImageID, loadedCritical),
 	)
 	resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false, "limit": 1.0})
 	require.NotNil(t, resp.NarrowWith)
@@ -345,9 +332,9 @@ func mavenParser(purlGroup string) v1beta1.Match {
 // answer lists and counts only it.
 func TestLoaded_PackagesThatDifferOnlyByPURL(t *testing.T) {
 	first, second := mavenParser("org.first"), mavenParser("org.second")
-	r := loadedReader(
+	r := newMemReader(
 		imageReport("app-0001", testImageID, "7", first, second),
-		workloadReport("deployment-web-app", testImageID, helpersv1.Full, first),
+		completedReport("deployment-web-app", testImageID, first),
 	)
 
 	resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-app"})
@@ -378,9 +365,9 @@ func TestLoaded_MissingPURLIsUnknown(t *testing.T) {
 		{"image report without PURL", []v1beta1.Match{mavenParser("")}, []v1beta1.Match{mavenParser("org.first")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := loadedReader(
+			r := newMemReader(
 				imageReport("app-0001", testImageID, "7", tc.image...),
-				workloadReport("deployment-web-app", testImageID, helpersv1.Full, tc.filtered...),
+				completedReport("deployment-web-app", testImageID, tc.filtered...),
 			)
 			resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-app", "loaded_only": false})
 			for _, v := range resp.Vulnerabilities {
@@ -406,9 +393,9 @@ func TestLoaded_PURLWrittenDifferentlyIsUnknown(t *testing.T) {
 	old, rescanned := loadedCritical, loadedCritical
 	old.Artifact.PURL = "pkg:deb/debian/libssl3@3.0.11?arch=amd64"
 	rescanned.Artifact.PURL = "pkg:deb/debian/libssl3@3.0.11?arch=amd64&distro=debian-12"
-	r := loadedReader(
+	r := newMemReader(
 		imageReport("nginx-0001", testImageID, "8", rescanned, idleHigh),
-		workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, old),
+		completedReport("deployment-web-nginx", testImageID, old),
 	)
 	resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
 	byPURL := map[string]string{}
@@ -422,83 +409,31 @@ func TestLoaded_PURLWrittenDifferentlyIsUnknown(t *testing.T) {
 	}, byPURL)
 }
 
-func TestLoaded_LearningProfileIsUnknown(t *testing.T) {
+func TestLoaded_ReportFromALearningProfileIsUnknown(t *testing.T) {
 	// node-agent sets completion "complete" as soon as it starts watching a
 	// container, and kubevuln makes filtered reports from learning profiles
-	// too: until the profile is completed, a package not in the filtered
-	// report may just not have been loaded yet.
-	for name, profile := range map[string]v1beta1.ContainerProfile{
-		"learning":                  containerProfile("shop", "deployment-web-nginx", helpersv1.Learning, helpersv1.Full),
-		"initializing":              containerProfile("shop", "deployment-web-nginx", helpersv1.Initializing, helpersv1.Full),
-		"completed, not from start": containerProfile("shop", "deployment-web-nginx", helpersv1.Completed, helpersv1.Partial),
+	// too: unless the report says it was made from a completed profile, a
+	// package not in it may just not have been loaded yet.
+	for name, annotations := range map[string]map[string]string{
+		"learning":                  {helpersv1.CompletionMetadataKey: helpersv1.Full, profileStatusAnnotation: helpersv1.Learning},
+		"initializing":              {helpersv1.CompletionMetadataKey: helpersv1.Full, profileStatusAnnotation: helpersv1.Initializing},
+		"profile status not stated": {helpersv1.CompletionMetadataKey: helpersv1.Full},
+		"completed, not from start": {helpersv1.CompletionMetadataKey: helpersv1.Partial, profileStatusAnnotation: helpersv1.Completed},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := newMemReader(
-				imageReport("nginx-0001", testImageID, "7", loadedCritical, idleCritical, idleHigh),
-				workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical),
-			)
-			r.profiles = []v1beta1.ContainerProfile{profile}
+			filtered := workloadReport("deployment-web-nginx", testImageID, "", loadedCritical)
+			maps.Copy(filtered.Annotations, annotations)
+			r := newMemReader(imageReport("nginx-0001", testImageID, "7", loadedCritical, idleCritical, idleHigh), filtered)
+			// The container's profile has completed since: the report was
+			// still made while it was learning, so it does not count.
+			r.profiles = []v1beta1.ContainerProfile{{ObjectMeta: metav1.ObjectMeta{
+				Name: "deployment-web-nginx", Namespace: "shop",
+				Annotations: map[string]string{helpersv1.StatusMetadataKey: helpersv1.Completed, helpersv1.CompletionMetadataKey: helpersv1.Full},
+			}}}
 			resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
 			assert.Equal(t, map[string]string{"CVE-2026-0001/libssl3": "yes", "CVE-2026-0002/libxml2": "unknown", "CVE-2026-0003/tar": "unknown"}, loadedStates(resp))
 			require.NotNil(t, resp.Runtime)
 			assert.False(t, resp.Runtime.ProfilingComplete)
-			assert.Empty(t, resp.Runtime.Note)
 		})
 	}
-}
-
-// profileErrReader fails every container profile read with err.
-type profileErrReader struct {
-	*memReader
-	err error
-}
-
-func (r profileErrReader) GetContainerProfile(context.Context, string, string) (*v1beta1.ContainerProfile, error) {
-	return nil, r.err
-}
-
-func TestLoaded_UnreadableProfileIsUnknown(t *testing.T) {
-	image := imageReport("nginx-0001", testImageID, "7", loadedCritical, idleHigh)
-	restricted := workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical)
-	restricted.Annotations[helpersv1.WlidMetadataKey] = "wlid://cluster-kind/namespace-" + restrictedNamespace + "/deployment-web"
-	noWlid := workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical)
-	delete(noWlid.Annotations, helpersv1.WlidMetadataKey)
-	for name, tc := range map[string]struct {
-		filtered v1beta1.VulnerabilityManifest
-		note     string
-	}{
-		"not stored": {workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical), "profile shop/deployment-web-nginx is not stored"},
-		"forbidden":  {restricted, "profile could not be read"},
-		"no WLID":    {noWlid, "names no workload"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			resp := loadedList(t, newMemReader(image, tc.filtered), map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
-			assert.Equal(t, map[string]string{"CVE-2026-0001/libssl3": "yes", "CVE-2026-0003/tar": "unknown"}, loadedStates(resp))
-			assert.False(t, resp.Runtime.ProfilingComplete)
-			assert.Contains(t, resp.Runtime.Note, tc.note)
-			assert.Equal(t, "nginx-0001", resp.Runtime.ImageReport)
-		})
-	}
-
-	t.Run("with the image report's note", func(t *testing.T) {
-		resp := loadedList(t, newMemReader(workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical)),
-			map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
-		assert.Contains(t, resp.Runtime.Note, "is not stored, so whether its profiling is complete is not known")
-		assert.Contains(t, resp.Runtime.Note, "the image's full report is not stored")
-	})
-
-	t.Run("read error", func(t *testing.T) {
-		req := mcp.CallToolRequest{}
-		req.Params.Arguments = map[string]any{"manifest_name": "deployment-web-nginx"}
-		r := profileErrReader{newMemReader(image, workloadReport("deployment-web-nginx", testImageID, helpersv1.Full, loadedCritical)), errors.New("storage is down")}
-		_, err := listVulnerabilitiesInManifest(r)(WithDefaultNamespace(context.Background(), "kubescape"), req)
-		require.ErrorContains(t, err, "storage is down")
-	})
-
-	t.Run("not read when profiling is partial", func(t *testing.T) {
-		r := profileErrReader{newMemReader(image, workloadReport("deployment-web-nginx", testImageID, helpersv1.Partial, loadedCritical)), errors.New("must not be read")}
-		resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
-		assert.Equal(t, map[string]string{"CVE-2026-0001/libssl3": "yes", "CVE-2026-0003/tar": "unknown"}, loadedStates(resp))
-		assert.Empty(t, resp.Runtime.Note)
-	})
 }

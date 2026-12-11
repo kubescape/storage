@@ -294,7 +294,7 @@
           "type": "number"
         },
         "loaded_only": {
-          "description": "Only return vulnerabilities in packages loaded at runtime (optional). Needs a workload's filtered report (list_vulnerability_manifests with level workload), where it defaults to true; set it to false to also list the image's other vulnerabilities, marked loaded no (or unknown while the container is still being profiled)",
+          "description": "Only return vulnerabilities in packages loaded at runtime (optional). Needs a workload's filtered report (list_vulnerability_manifests with level workload), where it defaults to true; set it to false to also list the image's other vulnerabilities, marked loaded no when the report was made from the container's completed profile, unknown otherwise",
           "type": "boolean"
         },
         "manifest_name": {

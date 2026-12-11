@@ -130,6 +130,7 @@ URL.
 | `list_configuration_security_scan_manifests` | `namespace`, `limit`, `continue` | `workloadconfigurationscans` |
 | `get_configuration_security_scan_manifest` | **`manifest_name`**, `namespace`, `status`, `min_severity`, `summary`, `control_id`, `limit`, `offset` | `workloadconfigurationscans` |
 | `list_configuration_security_scan_summaries` | `namespace`, `min_severity`, `limit`, `continue` | `workloadconfigurationscansummaries` |
+| `failing_resources_by_control` | **`control_id`**, `namespace`, `kind`, `limit` | `workloadconfigurationscansummaries` |
 | `list_container_profiles` | `namespace`, `limit`, `continue` | `containerprofiles` |
 | `get_container_profile` | **`profile_name`**, `namespace`, `section`, `container`, `limit`, `offset` | `containerprofiles` |
 
@@ -150,24 +151,23 @@ workload) and:
 - counts every vulnerability of the image, with how many are `loaded`, overall
   and per severity;
 - marks each entry `loaded`: `yes` (in the filtered report), `no` (not in it,
-  and the container's profiling is complete) or `unknown` (profiling is not
-  complete yet, or the container's profile cannot be read). Profiling is
-  complete when the container's profile (the ContainerProfile with the
-  filtered report's name, in the workload's namespace) has
-  `kubescape.io/status: completed` and the container was watched from its
-  start (`kubescape.io/completion: complete` on the report and the profile).
-  Node-agent sets that completion as soon as it starts watching, and kubevuln
-  makes filtered reports while the profile is still learning (`ready`), so
-  the completion alone does not say that profiling is complete. A package is matched by CVE, name, version, type and PURL, so
+  and the report was made from the container's complete profile) or
+  `unknown` (otherwise). The report was made from a complete profile when it
+  has `kubescape.io/completion: complete` (the container was watched from its
+  start) and `kubescape.io/profile-status: completed` (the profile had
+  finished learning when kubevuln made the report); `profiling_complete` in
+  `runtime` says which. The completion alone is not enough: node-agent sets
+  it as soon as it starts watching, and kubevuln makes filtered reports while
+  the profile is still learning (`ready`). Reports without the profile status
+  give `unknown`. A package is matched by CVE, name, version, type and PURL, so
   two packages that differ only in their PURL (`org.first:parser` and
   `org.second:parser` in Maven) are told apart. When the filtered report names
   the same package under a PURL that the image's report does not have, or
   only one of the reports has a PURL, the entry is `unknown`: the reports may
   come from scans that write the PURL differently;
 - names both reports in `runtime`, with a `note` when the image's report is
-  not stored or the caller cannot list reports (the answer then has only the
-  loaded vulnerabilities), or when the container's profile is not stored or
-  the caller cannot read it.
+  not stored or the caller cannot list reports. The answer then has only the
+  loaded vulnerabilities.
 
 `loaded_only` defaults to `true` there, so the entries are the same as before.
 `loaded_only: false` also lists the image's other vulnerabilities. On any other
@@ -175,9 +175,7 @@ report, `loaded_only: true` fails with a message that points to the workload
 reports. The `object_version` of such an answer covers both reports, so a
 rescan of either fails the next page with `OBJECT_CHANGED`. Finding the image's
 report needs `list` on `vulnerabilitymanifests`, which `kubescape-mcp-reader`
-grants; reading the container's profile needs `get` on `containerprofiles` in
-the workload's namespace, which `kubescape-mcp-runtime-reader` grants. Without
-it, the entries that are not loaded are `unknown`.
+grants.
 
 `list_*` tools return one page; pass the returned `continue` (or
 `next_offset` as `offset`) to get the next one. The tools that page with
@@ -201,6 +199,20 @@ is on (`capabilities.continuousScan: enable`; the chart's default is
 `list_configuration_security_scan_summaries` lists them, with each resource's
 failed controls (ID and severity, most severe first) and its number of controls
 by status. With `min_severity`, a page can be empty while `continue` is set.
+
+`failing_resources_by_control` answers "which resources fail control C-0016?"
+from the same summaries, so it works on a default install. It reads every
+summary in the namespace and starts its answer with counts over every resource
+whose summary includes the control (`scanned`, `by_status`, and
+`failed_by_kind`), then lists up to `limit` failing resources (default 50,
+maximum 500), sorted by kind, namespace and name. With `kind` it lists only one
+kind; the counts stay over every kind. When the answer is truncated and the
+failing resources are of several kinds, `narrow_with.kind` gives how many each
+kind would leave. A control that no summary in the namespace includes is
+answered with zero counts and a `note`: check the control ID, and the namespace
+(summaries of cluster-scoped and RBAC resources are in Kubescape's own
+namespace). A summary rewritten while the tool reads (a rescan) is counted
+once, with what it said last.
 
 The tools that page through one object with `offset` return its
 `object_version` (its UID and resourceVersion). Pass it back with the next
