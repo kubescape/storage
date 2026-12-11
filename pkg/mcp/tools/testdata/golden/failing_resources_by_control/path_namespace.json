@@ -1,0 +1,25 @@
+{
+  "call": {
+    "name": "failing_resources_by_control",
+    "arguments": {
+      "control_id": "C-0016"
+    }
+  },
+  "isError": false,
+  "response": {
+    "control": {
+      "id": "C-0016"
+    },
+    "namespace": "kagent",
+    "counts": {
+      "scanned": 0,
+      "by_status": {},
+      "failed_by_kind": {}
+    },
+    "total": 0,
+    "returned": 0,
+    "truncated": false,
+    "resources": [],
+    "note": "no configuration scan summary in namespace \"kagent\" includes control C-0016. A summary holds the controls that apply to its resource, from the frameworks Kubescape scanned with: check the control ID, and the namespace (a workload's summary is in the workload's namespace, those of cluster-scoped and RBAC resources in Kubescape's own namespace)"
+  }
+}

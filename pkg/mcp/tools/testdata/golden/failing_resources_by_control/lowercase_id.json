@@ -1,0 +1,45 @@
+{
+  "call": {
+    "name": "failing_resources_by_control",
+    "arguments": {
+      "control_id": " c-0016 ",
+      "namespace": "default"
+    }
+  },
+  "isError": false,
+  "response": {
+    "control": {
+      "id": "C-0016",
+      "severity": "Medium"
+    },
+    "namespace": "default",
+    "counts": {
+      "scanned": 2,
+      "by_status": {
+        "failed": 2
+      },
+      "failed_by_kind": {
+        "Deployment": 2
+      }
+    },
+    "total": 2,
+    "returned": 2,
+    "truncated": false,
+    "resources": [
+      {
+        "namespace": "default",
+        "manifest_name": "deployment-cache",
+        "kind": "Deployment",
+        "name": "cache",
+        "workload_namespace": "default"
+      },
+      {
+        "namespace": "default",
+        "manifest_name": "deployment-web",
+        "kind": "Deployment",
+        "name": "web",
+        "workload_namespace": "default"
+      }
+    ]
+  }
+}

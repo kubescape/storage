@@ -1,0 +1,16 @@
+{
+  "call": {
+    "name": "failing_resources_by_control",
+    "arguments": {
+      "namespace": "default"
+    }
+  },
+  "isError": true,
+  "response": {
+    "code": "INVALID_ARGUMENT",
+    "message": "control_id is required",
+    "details": {
+      "argument": "control_id"
+    }
+  }
+}
