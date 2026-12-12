@@ -151,8 +151,15 @@ workload) and:
 - counts every vulnerability of the image, with how many are `loaded`, overall
   and per severity;
 - marks each entry `loaded`: `yes` (in the filtered report), `no` (not in it,
-  and the container's profiling is complete) or `unknown` (profiling is not
-  complete yet). A package is matched by CVE, name, version, type and PURL, so
+  and the report was made from the container's complete profile) or
+  `unknown` (otherwise). The report was made from a complete profile when it
+  has `kubescape.io/completion: complete` (the container was watched from its
+  start) and `kubescape.io/profile-status: completed` (the profile had
+  finished learning when kubevuln made the report); `profiling_complete` in
+  `runtime` says which. The completion alone is not enough: node-agent sets
+  it as soon as it starts watching, and kubevuln makes filtered reports while
+  the profile is still learning (`ready`). Reports without the profile status
+  give `unknown`. A package is matched by CVE, name, version, type and PURL, so
   two packages that differ only in their PURL (`org.first:parser` and
   `org.second:parser` in Maven) are told apart. When the filtered report names
   the same package under a PURL that the image's report does not have, or

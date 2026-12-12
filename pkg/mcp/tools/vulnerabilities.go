@@ -42,7 +42,7 @@ var listVulnerabilitiesInManifestTool = readOnlyTool(
 		mcp.Description("Only return vulnerabilities that have a fixed version (optional, default false)"),
 	),
 	mcp.WithBoolean("loaded_only",
-		mcp.Description("Only return vulnerabilities in packages loaded at runtime (optional). Needs a workload's filtered report (list_vulnerability_manifests with level workload), where it defaults to true; set it to false to also list the image's other vulnerabilities, marked loaded no (or unknown while the container is still being profiled)"),
+		mcp.Description("Only return vulnerabilities in packages loaded at runtime (optional). Needs a workload's filtered report (list_vulnerability_manifests with level workload), where it defaults to true; set it to false to also list the image's other vulnerabilities, marked loaded no when the report was made from the container's completed profile, unknown otherwise"),
 	),
 	mcp.WithBoolean("include_details",
 		mcp.Description("Include description, CVSS, URLs, advisories and data source for each entry, and fix_data_source when the fixed version comes from another source (optional, default false; makes the response much larger)"),
@@ -150,9 +150,15 @@ func listVulnerabilitiesInManifest(r Reader) server.ToolHandlerFunc {
 	}
 }
 
+// profileStatusAnnotation on a workload's filtered report is the
+// kubescape.io/status that the container's profile had when kubevuln made the
+// report from it.
+const profileStatusAnnotation = "kubescape.io/profile-status"
+
 // runtimeInfo says which vulnerabilities of a workload's container are in
 // packages loaded at runtime: those in its filtered report. The others are
-// not loaded once the container's profiling is complete, and unknown before.
+// not loaded if the report was made from the container's complete profile,
+// and unknown otherwise.
 type runtimeInfo struct {
 	WorkloadReport    string `json:"workload_report"`
 	ImageReport       string `json:"image_report,omitempty"`
@@ -168,10 +174,18 @@ type runtimeInfo struct {
 
 func newRuntimeInfo(filtered *v1beta1.VulnerabilityManifest) *runtimeInfo {
 	rt := &runtimeInfo{
-		WorkloadReport:    filtered.Name,
-		ProfilingComplete: filtered.Annotations[helpersv1.CompletionMetadataKey] == helpersv1.Full,
-		loaded:            make(map[[5]string]bool, len(filtered.Spec.Payload.Matches)),
-		purls:             make(map[[4]string]map[string]bool, len(filtered.Spec.Payload.Matches)),
+		WorkloadReport: filtered.Name,
+		// kubescape.io/completion only says that the container was watched
+		// from its start: node-agent sets it as soon as it starts watching,
+		// and kubevuln makes filtered reports from learning ("ready")
+		// profiles too. A package not in the report is not loaded only if
+		// the profile the report was made from had finished learning, which
+		// the report has to say itself: reading the profile now cannot tell,
+		// as it may have completed after the report was made.
+		ProfilingComplete: filtered.Annotations[helpersv1.CompletionMetadataKey] == helpersv1.Full &&
+			filtered.Annotations[profileStatusAnnotation] == helpersv1.Completed,
+		loaded: make(map[[5]string]bool, len(filtered.Spec.Payload.Matches)),
+		purls:  make(map[[4]string]map[string]bool, len(filtered.Spec.Payload.Matches)),
 	}
 	for _, m := range filtered.Spec.Payload.Matches {
 		rt.loaded[loadedKey(m)] = true
