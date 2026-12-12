@@ -2780,6 +2780,14 @@ func (m *IgnoreRule) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	i = encodeVarintGenerated(dAtA, i, uint64(m.SourceGeneration))
+	i--
+	dAtA[i] = 0x50
+	i -= len(m.SourceUID)
+	copy(dAtA[i:], m.SourceUID)
+	i = encodeVarintGenerated(dAtA, i, uint64(len(m.SourceUID)))
+	i--
+	dAtA[i] = 0x4a
 	i -= len(m.ImpactStatement)
 	copy(dAtA[i:], m.ImpactStatement)
 	i = encodeVarintGenerated(dAtA, i, uint64(len(m.ImpactStatement)))
@@ -9685,6 +9693,9 @@ func (m *IgnoreRule) Size() (n int) {
 	n += 1 + l + sovGenerated(uint64(l))
 	l = len(m.ImpactStatement)
 	n += 1 + l + sovGenerated(uint64(l))
+	l = len(m.SourceUID)
+	n += 1 + l + sovGenerated(uint64(l))
+	n += 1 + sovGenerated(uint64(m.SourceGeneration))
 	return n
 }
 
@@ -12633,6 +12644,8 @@ func (this *IgnoreRule) String() string {
 		`SourceNamespace:` + fmt.Sprintf("%v", this.SourceNamespace) + `,`,
 		`Justification:` + fmt.Sprintf("%v", this.Justification) + `,`,
 		`ImpactStatement:` + fmt.Sprintf("%v", this.ImpactStatement) + `,`,
+		`SourceUID:` + fmt.Sprintf("%v", this.SourceUID) + `,`,
+		`SourceGeneration:` + fmt.Sprintf("%v", this.SourceGeneration) + `,`,
 		`}`,
 	}, "")
 	return s
@@ -22098,6 +22111,57 @@ func (m *IgnoreRule) Unmarshal(dAtA []byte) error {
 			}
 			m.ImpactStatement = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
+		case 9:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SourceUID", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenerated
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthGenerated
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenerated
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.SourceUID = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 10:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SourceGeneration", wireType)
+			}
+			m.SourceGeneration = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenerated
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.SourceGeneration |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := skipGenerated(dAtA[iNdEx:])
