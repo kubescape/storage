@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -122,20 +123,31 @@ func listVulnerabilitiesInManifest(r Reader) server.ToolHandlerFunc {
 		rt := newRuntimeInfo(manifest)
 		matches := manifest.Spec.Payload.Matches
 		image, err := findImageReport(ctx, r, manifest)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		switch {
+		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+			return nil, err
 		case apierrors.IsForbidden(err):
 			rt.Note = fmt.Sprintf("the image's full report could not be read (%v), so only the loaded vulnerabilities are listed and counted", err)
 		case err != nil:
-			return readError(err)
+			rt.Note = "the image's full report could not be read, so only the loaded vulnerabilities are listed and counted"
 		case image == nil:
 			rt.Note = "the image's full report is not stored (yet), so only the loaded vulnerabilities are listed and counted"
 		default:
 			rt.ImageReport = image.Name
 			rt.addImageReport(image)
-			// The filtered report comes second, so that a vulnerability only
-			// it holds (from a newer scan, say) is still listed. Clip makes
-			// append copy, so the image report's matches are not changed.
-			matches = append(slices.Clip(image.Spec.Payload.Matches), matches...)
+			// Grouping keeps the first match on an exact tie. Prefer the
+			// later scan, falling back to the requested workload report
+			// when either timestamp is missing or the times are equal.
+			first, second := manifest, image
+			workloadTime := manifest.Spec.Metadata.Report.CreatedAt
+			imageTime := image.Spec.Metadata.Report.CreatedAt
+			if !workloadTime.IsZero() && !imageTime.IsZero() && workloadTime.Before(&imageTime) {
+				first, second = image, manifest
+			}
+			matches = slices.Concat(first.Spec.Payload.Matches, second.Spec.Payload.Matches)
 		}
 		got := pairVersion(manifest, image)
 		if version != "" && version != got {
@@ -296,7 +308,11 @@ func findImageReport(ctx context.Context, r Reader, filtered *v1beta1.Vulnerabil
 		// Deleted between the list and the get.
 		return nil, nil
 	}
-	return image, err
+	if err != nil {
+		// A failed read must not contribute to the pair version.
+		return nil, err
+	}
+	return image, nil
 }
 
 // imageReportPageSize is the page size of the search for an image's full
@@ -586,8 +602,8 @@ func parseVulnerabilityListOptions(args map[string]any) (vulnerabilityListOption
 // vulnerability namespaces. Those namespaces can disagree on severity and on
 // whether a fix exists, so the reported entry takes the most severe match and
 // the best available fix among them, and the filters apply afterwards. The
-// result does not depend on the order of the matches. Records without a PURL
-// are not merged into packages with a known PURL.
+// first match breaks ties on severity, namespace and data source. Records
+// without a PURL are not merged into packages with a known PURL.
 //
 // With rt (a workload's filtered report), every entry is marked loaded yes,
 // no or unknown, the counts include how many are loaded, and loaded_only

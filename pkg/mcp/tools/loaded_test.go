@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"testing"
+	"time"
 
 	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition/v1beta1"
@@ -215,24 +216,98 @@ func (r listErrReader) ListVulnerabilityManifests(context.Context, string, metav
 	return nil, r.err
 }
 
+type imageGetErrReader struct{ *memReader }
+
+func (r imageGetErrReader) GetVulnerabilityManifest(ctx context.Context, namespace, name string) (*v1beta1.VulnerabilityManifest, error) {
+	m, err := r.memReader.GetVulnerabilityManifest(ctx, namespace, name)
+	if name == "nginx-0001" {
+		// A failed get must not contribute even a partially decoded object.
+		return m, errors.New("image get failed")
+	}
+	return m, err
+}
+
 func TestLoaded_ImageReportSearchErrors(t *testing.T) {
 	base := newMemReader(
-		imageReport("nginx-0001", testImageID, "7", loadedCritical, idleHigh),
-		completedReport("deployment-web-nginx", testImageID, loadedCritical),
+		imageReport("nginx-0001", testImageID, "7", loadedCritical, idleCritical, idleHigh),
+		completedReport("deployment-web-nginx", testImageID, loadedCritical, idleHigh),
 	)
+	for name, r := range map[string]Reader{
+		"forbidden": listErrReader{base, forbidden("list", "vulnerabilitymanifests", "kubescape", "")},
+		"list":      listErrReader{base, errors.New("storage is down")},
+		"get":       imageGetErrReader{base},
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := map[string]any{"manifest_name": "deployment-web-nginx"}
+			resp := loadedList(t, r, args)
+			assert.Equal(t, map[string]string{"CVE-2026-0001/libssl3": "yes", "CVE-2026-0003/tar": "yes"}, loadedStates(resp))
 
-	// A caller allowed to get the workload's report but not to list reports
-	// still gets the loaded vulnerabilities, with a note.
-	r := listErrReader{base, forbidden("list", "vulnerabilitymanifests", "kubescape", "")}
-	resp := loadedList(t, r, map[string]any{"manifest_name": "deployment-web-nginx", "loaded_only": false})
-	assert.Equal(t, map[string]string{"CVE-2026-0001/libssl3": "yes"}, loadedStates(resp))
-	assert.Contains(t, resp.Runtime.Note, "could not be read")
+			args["loaded_only"], args["limit"] = false, 1.0
+			first := loadedList(t, r, args)
+			assert.Contains(t, first.Runtime.Note, "could not be read")
+			assert.Contains(t, first.Runtime.Note, "only the loaded vulnerabilities")
+			assert.Empty(t, first.Runtime.ImageReport)
+			assert.Equal(t, 2, first.Counts.All)
+			assert.Equal(t, "uid-deployment-web-nginx/1", first.ObjectVersion)
+			require.NotNil(t, first.NextOffset)
 
-	// Any other error fails the call, as a failed read of the report does.
+			args["offset"] = float64(*first.NextOffset)
+			args["object_version"] = first.ObjectVersion
+			next := loadedList(t, r, args)
+			assert.Equal(t, []string{"CVE-2026-0003/tar"}, entryKeys(next))
+
+			// Never mix pages from paired and workload-only answers.
+			res := callLoaded(t, base, args)
+			require.True(t, res.IsError)
+			assert.Contains(t, resultText(t, res), string(ErrCodeObjectChanged))
+			args["object_version"] = "uid-deployment-web-nginx/1,uid-nginx-0001/7"
+			res = callLoaded(t, r, args)
+			require.True(t, res.IsError)
+			assert.Contains(t, resultText(t, res), string(ErrCodeObjectChanged))
+		})
+	}
+}
+
+func TestLoaded_ImageLookupCancellation(t *testing.T) {
+	base := newMemReader(completedReport("web", testImageID, loadedCritical))
 	req := mcp.CallToolRequest{}
-	req.Params.Arguments = map[string]any{"manifest_name": "deployment-web-nginx"}
-	_, err := listVulnerabilitiesInManifest(listErrReader{base, errors.New("storage is down")})(WithDefaultNamespace(context.Background(), "kubescape"), req)
-	assert.ErrorContains(t, err, "storage is down")
+	req.Params.Arguments = map[string]any{"manifest_name": "web"}
+	ctx := WithDefaultNamespace(context.Background(), "kubescape")
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+		_, err := listVulnerabilitiesInManifest(listErrReader{base, fmt.Errorf("list: %w", cause)})(ctx, req)
+		assert.ErrorIs(t, err, cause)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err := listVulnerabilitiesInManifest(listErrReader{base, errors.New("storage is down")})(ctx, req)
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+func TestLoaded_FixFromNewerReportOnTie(t *testing.T) {
+	imageMatch := loadedCritical
+	imageMatch.Vulnerability.Fix.Versions = []string{"3.0.14"}
+	early, late := metav1.NewTime(time.Unix(100, 0)), metav1.NewTime(time.Unix(200, 0))
+	for _, tc := range []struct {
+		name            string
+		workload, image metav1.Time
+		want            string
+	}{
+		{"newer workload", late, early, "3.0.13"},
+		{"newer image", early, late, "3.0.14"},
+		{"same time", early, early, "3.0.13"},
+		{"unknown workload time", metav1.Time{}, late, "3.0.13"},
+		{"unknown image time", early, metav1.Time{}, "3.0.13"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			workload := completedReport("web", testImageID, loadedCritical)
+			image := imageReport("nginx", testImageID, "7", imageMatch)
+			workload.Spec.Metadata.Report.CreatedAt = tc.workload
+			image.Spec.Metadata.Report.CreatedAt = tc.image
+			resp := loadedList(t, newMemReader(image, workload), map[string]any{"manifest_name": "web"})
+			require.Len(t, resp.Vulnerabilities, 1)
+			assert.Equal(t, []string{tc.want}, resp.Vulnerabilities[0].Fix.Versions)
+		})
+	}
 }
 
 func TestLoaded_ObjectVersionCoversBothReports(t *testing.T) {
