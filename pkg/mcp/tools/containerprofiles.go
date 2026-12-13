@@ -169,7 +169,7 @@ func getContainerProfile(r Reader) server.ToolHandlerFunc {
 		}
 		profile, err := r.GetContainerProfile(ctx, namespace, name)
 		if err != nil {
-			return readError(err)
+			return getError(err, "container profile", namespace, name, "list_container_profiles")
 		}
 		if toolErr := checkObjectVersion(version, "container profile", profile); toolErr != nil {
 			return toolErr, nil

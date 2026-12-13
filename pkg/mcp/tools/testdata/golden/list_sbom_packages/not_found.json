@@ -8,6 +8,11 @@
   "isError": true,
   "response": {
     "code": "RESOURCE_NOT_FOUND",
-    "message": "sbomsyfts.spdx.softwarecomposition.kubescape.io \"nginx-32fdf9\" not found"
+    "message": "SBOM \"nginx-32fdf9\" not found in namespace \"kagent\"; list_sboms lists the SBOMs in a namespace",
+    "details": {
+      "list_tool": "list_sboms",
+      "name": "nginx-32fdf9",
+      "namespace": "kagent"
+    }
   }
 }

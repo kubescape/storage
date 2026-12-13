@@ -134,7 +134,7 @@ func listSBOMPackages(r Reader) server.ToolHandlerFunc {
 		}
 		sbom, err := r.GetSBOMSyft(ctx, namespace, name)
 		if err != nil {
-			return readError(err)
+			return getError(err, "SBOM", namespace, name, "list_sboms")
 		}
 		if toolErr := checkObjectVersion(version, "SBOM", sbom); toolErr != nil {
 			return toolErr, nil

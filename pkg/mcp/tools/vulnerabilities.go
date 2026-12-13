@@ -96,7 +96,7 @@ func listVulnerabilitiesInManifest(r Reader) server.ToolHandlerFunc {
 		}
 		manifest, err := r.GetVulnerabilityManifest(ctx, namespace, name)
 		if err != nil {
-			return readError(err)
+			return getError(err, "vulnerability manifest", namespace, name, "list_vulnerability_manifests")
 		}
 
 		filtered := manifest.Labels[helpersv1.ContextMetadataKey] == helpersv1.ContextMetadataKeyFiltered
@@ -337,7 +337,7 @@ func listVulnerabilityMatchesForCVE(r Reader) server.ToolHandlerFunc {
 		}
 		manifest, err := r.GetVulnerabilityManifest(ctx, namespace, name)
 		if err != nil {
-			return readError(err)
+			return getError(err, "vulnerability manifest", namespace, name, "list_vulnerability_manifests")
 		}
 		if toolErr := checkObjectVersion(version, "vulnerability manifest", manifest); toolErr != nil {
 			return toolErr, nil

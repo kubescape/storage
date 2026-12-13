@@ -8,6 +8,11 @@
   "isError": true,
   "response": {
     "code": "RESOURCE_NOT_FOUND",
-    "message": "vulnerabilitymanifests.spdx.softwarecomposition.kubescape.io \"nginx-32fdf9\" not found"
+    "message": "vulnerability manifest \"nginx-32fdf9\" not found in namespace \"kagent\"; list_vulnerability_manifests lists the vulnerability manifests in a namespace",
+    "details": {
+      "list_tool": "list_vulnerability_manifests",
+      "name": "nginx-32fdf9",
+      "namespace": "kagent"
+    }
   }
 }

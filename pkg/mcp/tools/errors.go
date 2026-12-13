@@ -60,6 +60,27 @@ func readError(err error) (*mcp.CallToolResult, error) {
 	return nil, err
 }
 
+// getError is readError for a read of one object by name. A NotFound names the
+// namespace that was searched and the tool that lists the objects there, so an
+// agent can tell a wrong name from a wrong namespace. kind is the object's
+// singular name and listTool the tool that lists that kind.
+func getError(err error, kind, namespace, name, listTool string) (*mcp.CallToolResult, error) {
+	if !apierrors.IsNotFound(err) {
+		return readError(err)
+	}
+	details := map[string]any{"name": name, "list_tool": listTool}
+	// without a namespace the reader uses its own default, which the tool
+	// cannot name (kubescape mcpserver sets none)
+	where := "the default namespace; pass namespace to search another one"
+	if namespace != "" {
+		where = fmt.Sprintf("namespace %q", namespace)
+		details["namespace"] = namespace
+	}
+	return toolError(ErrCodeResourceNotFound,
+		fmt.Sprintf("%s %q not found in %s; %s lists the %ss in a namespace", kind, name, where, listTool, kind),
+		details), nil
+}
+
 // stringArg returns the string argument name, or "" when it is missing or null.
 func stringArg(args map[string]any, name string) (string, *mcp.CallToolResult) {
 	switch v := args[name].(type) {
