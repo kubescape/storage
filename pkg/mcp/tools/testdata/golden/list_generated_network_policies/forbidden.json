@@ -1,0 +1,13 @@
+{
+  "call": {
+    "name": "list_generated_network_policies",
+    "arguments": {
+      "namespace": "restricted"
+    }
+  },
+  "isError": true,
+  "response": {
+    "code": "RBAC_DENIED",
+    "message": "generatednetworkpolicies.spdx.softwarecomposition.kubescape.io is forbidden: User \"system:serviceaccount:kagent:agent\" cannot list resource \"generatednetworkpolicies\" in API group \"spdx.softwarecomposition.kubescape.io\" in the namespace \"restricted\""
+  }
+}

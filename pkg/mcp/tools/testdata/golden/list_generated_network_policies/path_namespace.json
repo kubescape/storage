@@ -1,0 +1,13 @@
+{
+  "call": {
+    "name": "list_generated_network_policies",
+    "arguments": {}
+  },
+  "isError": false,
+  "response": {
+    "total": 0,
+    "returned": 0,
+    "truncated": false,
+    "policies": []
+  }
+}

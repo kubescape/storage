@@ -122,7 +122,8 @@ func TestSummaryToolNeedsASummaryReader(t *testing.T) {
 	for _, name := range summaryTools {
 		assert.NotNil(t, with.GetTool(name))
 	}
-	assert.Len(t, with.ListTools(), len(without.ListTools())+len(summaryTools))
+	// memReader also reads generated network policies, which add two tools.
+	assert.Len(t, with.ListTools(), len(without.ListTools())+len(summaryTools)+2)
 }
 
 func TestContinueArg(t *testing.T) {

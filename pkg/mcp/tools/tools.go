@@ -55,6 +55,12 @@ func Tools(r Reader, opts ...Option) []server.ServerTool {
 			server.ServerTool{Tool: failingResourcesByControlTool, Handler: failingResourcesByControl(sr)},
 		)
 	}
+	if pr, ok := r.(GeneratedNetworkPolicyReader); ok {
+		tools = append(tools,
+			server.ServerTool{Tool: listGeneratedNetworkPoliciesTool, Handler: listGeneratedNetworkPolicies(pr)},
+			server.ServerTool{Tool: getGeneratedNetworkPolicyTool, Handler: getGeneratedNetworkPolicy(pr)},
+		)
+	}
 	for i := range tools {
 		if d, ok := o.namespaceDescriptions[tools[i].Tool.Name]; ok {
 			tools[i].Tool = withNamespaceDescription(tools[i].Tool, d)
@@ -129,6 +135,8 @@ var sizeHints = map[string]string{
 	"failing_resources_by_control":               "lower limit, or narrow with kind (narrow_with gives the count of each)",
 	"list_container_profiles":                    "lower limit and page with continue",
 	"get_container_profile":                      "set section to get one list of the profile, and page it with limit and offset",
+	"list_generated_network_policies":            "lower limit and page with offset",
+	"get_generated_network_policy":               "the policy has no smaller form; read the traffic it is made from a page at a time with get_container_profile (section ingress or egress) on the workload's container profiles, which list_container_profiles lists",
 }
 
 // SizeHint says how to ask tool for less, for an answer above the endpoint's

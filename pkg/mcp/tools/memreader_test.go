@@ -24,6 +24,7 @@ type memReader struct {
 	scans     []v1beta1.WorkloadConfigurationScan
 	summaries []v1beta1.WorkloadConfigurationScanSummary
 	profiles  []v1beta1.ContainerProfile
+	policies  []v1beta1.GeneratedNetworkPolicy
 }
 
 func newMemReader(manifests ...v1beta1.VulnerabilityManifest) *memReader {
@@ -206,4 +207,32 @@ func (r *memReader) GetContainerProfile(_ context.Context, namespace, name strin
 		}
 	}
 	return nil, apierrors.NewNotFound(v1beta1.Resource("containerprofiles"), name)
+}
+
+// ListGeneratedNetworkPolicies answers like storage, which generates every
+// policy of the namespace on each list: whole objects, all of them, with no
+// continue token whatever limit is asked for.
+func (r *memReader) ListGeneratedNetworkPolicies(_ context.Context, namespace string, _ metav1.ListOptions) (*v1beta1.GeneratedNetworkPolicyList, error) {
+	if namespace == restrictedNamespace {
+		return nil, forbidden("list", "generatednetworkpolicies", namespace, "")
+	}
+	out := &v1beta1.GeneratedNetworkPolicyList{}
+	for i := range r.policies {
+		if r.policies[i].Namespace == namespace {
+			out.Items = append(out.Items, *r.policies[i].DeepCopy())
+		}
+	}
+	return out, nil
+}
+
+func (r *memReader) GetGeneratedNetworkPolicy(_ context.Context, namespace, name string) (*v1beta1.GeneratedNetworkPolicy, error) {
+	if namespace == restrictedNamespace {
+		return nil, forbidden("get", "generatednetworkpolicies", namespace, name)
+	}
+	for i := range r.policies {
+		if r.policies[i].Namespace == namespace && r.policies[i].Name == name {
+			return r.policies[i].DeepCopy(), nil
+		}
+	}
+	return nil, apierrors.NewNotFound(v1beta1.Resource("generatednetworkpolicies"), name)
 }
