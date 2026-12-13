@@ -15,7 +15,7 @@
     "counts": {
       "all": 8,
       "fixable": 4,
-      "loaded": 3,
+      "loaded": 5,
       "by_severity": {
         "Critical": {
           "all": 3,
@@ -25,7 +25,7 @@
         "High": {
           "all": 2,
           "fixable": 1,
-          "loaded": 0
+          "loaded": 1
         },
         "Low": {
           "all": 1,
@@ -35,7 +35,7 @@
         "Medium": {
           "all": 1,
           "fixable": 0,
-          "loaded": 0
+          "loaded": 1
         },
         "Negligible": {
           "all": 1,
@@ -108,7 +108,7 @@
           ],
           "state": "fixed"
         },
-        "loaded": "unknown"
+        "loaded": "yes"
       },
       {
         "id": "CVE-2022-0891",
@@ -134,7 +134,7 @@
           "versions": [],
           "state": "wont-fix"
         },
-        "loaded": "unknown"
+        "loaded": "yes"
       },
       {
         "id": "CVE-2013-0337",
