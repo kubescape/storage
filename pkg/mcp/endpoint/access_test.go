@@ -6,27 +6,64 @@ import (
 	"slices"
 	"testing"
 
+	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
+	"github.com/kubescape/storage/pkg/apis/softwarecomposition"
 	"github.com/kubescape/storage/pkg/mcp/tools"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// accessArgs holds, for every tool the endpoint serves, the arguments of a call
-// that reads an object the test endpoint stores, without its namespace.
-// TestEveryToolIsCheckedForTheCaller fails for a tool that is not listed here,
-// so a new tool is tested for access before it is served.
-var accessArgs = map[string]map[string]any{
-	"list_vulnerability_manifests":               {},
-	"list_vulnerabilities_in_manifest":           {"manifest_name": "nginx-1.21"},
-	"list_vulnerability_matches_for_cve":         {"manifest_name": "nginx-1.21", "cve_id": "CVE-2017-12424"},
-	"list_sboms":                                 {},
-	"list_sbom_packages":                         {"sbom_name": "nginx-1.21"},
-	"list_configuration_security_scan_manifests": {},
-	"get_configuration_security_scan_manifest":   {"manifest_name": "deployment-web"},
-	"list_configuration_security_scan_summaries": {},
-	"failing_resources_by_control":               {"control_id": "C-0017"},
-	"list_container_profiles":                    {},
-	"get_container_profile":                      {"profile_name": "replicaset-web-7d4b9c-nginx"},
+// accessCase is one call of a tool: arguments that read objects the test
+// endpoint stores, without the namespace, and what to store first, if
+// anything.
+type accessCase struct {
+	name  string
+	tool  string
+	args  map[string]any
+	setup func(te *testEndpoint)
+}
+
+// accessCases holds a call for every tool the endpoint serves, and more than
+// one when a tool reads more for some data.
+// TestEveryToolIsCheckedForTheCaller fails for a served tool that has no case
+// here, so a new tool is tested for access before it is served.
+var accessCases = []accessCase{
+	{tool: "list_vulnerability_manifests", args: map[string]any{}},
+	{tool: "list_vulnerabilities_in_manifest", args: map[string]any{"manifest_name": "nginx-1.21"}},
+	// A workload's filtered report is read with its image's full report,
+	// which the tool finds with a list and reads with a second get.
+	{name: "list_vulnerabilities_in_manifest/filtered_report", tool: "list_vulnerabilities_in_manifest",
+		args: map[string]any{"manifest_name": "deployment-web-nginx"}, setup: storeFilteredReport},
+	{tool: "list_vulnerability_matches_for_cve", args: map[string]any{"manifest_name": "nginx-1.21", "cve_id": "CVE-2017-12424"}},
+	{tool: "list_sboms", args: map[string]any{}},
+	{tool: "list_sbom_packages", args: map[string]any{"sbom_name": "nginx-1.21"}},
+	{tool: "list_configuration_security_scan_manifests", args: map[string]any{}},
+	{tool: "get_configuration_security_scan_manifest", args: map[string]any{"manifest_name": "deployment-web"}},
+	{tool: "list_configuration_security_scan_summaries", args: map[string]any{}},
+	{tool: "failing_resources_by_control", args: map[string]any{"control_id": "C-0017"}},
+	{tool: "list_container_profiles", args: map[string]any{}},
+	{tool: "get_container_profile", args: map[string]any{"profile_name": "replicaset-web-7d4b9c-nginx"}},
+}
+
+// storeFilteredReport adds a workload's filtered report and its image's full
+// report, as kubevuln writes them, to the namespace the test endpoint allows.
+func storeFilteredReport(te *testEndpoint) {
+	const imageID = "docker.io/library/nginx@sha256:0d17b565c37bcbd895e9d92315a05c1c3c9a29f762b011a10c54a66cd53c9b31"
+	match := softwarecomposition.Match{
+		Vulnerability: softwarecomposition.Vulnerability{VulnerabilityMetadata: softwarecomposition.VulnerabilityMetadata{ID: "CVE-2017-12424", Severity: "Critical"}},
+		Artifact:      softwarecomposition.GrypePackage{Name: "login", Version: "1:4.4-4.1", Type: "deb"},
+	}
+	te.lister.items = append(te.lister.items,
+		softwarecomposition.VulnerabilityManifest{ObjectMeta: metav1.ObjectMeta{Namespace: te.allowedNS, Name: "deployment-web-nginx",
+			Labels:      map[string]string{helpersv1.ContextMetadataKey: helpersv1.ContextMetadataKeyFiltered},
+			Annotations: map[string]string{helpersv1.ImageIDMetadataKey: imageID, helpersv1.WlidMetadataKey: "wlid://cluster-kind/namespace-default/deployment-web"}},
+			Spec: softwarecomposition.VulnerabilityManifestSpec{Payload: softwarecomposition.GrypeDocument{Matches: []softwarecomposition.Match{match}}}},
+		softwarecomposition.VulnerabilityManifest{ObjectMeta: metav1.ObjectMeta{Namespace: te.allowedNS, Name: "nginx-0d17b5",
+			Labels:      map[string]string{helpersv1.ContextMetadataKey: helpersv1.ContextMetadataKeyNonFiltered},
+			Annotations: map[string]string{helpersv1.ImageIDMetadataKey: imageID}},
+			Spec: softwarecomposition.VulnerabilityManifestSpec{Payload: softwarecomposition.GrypeDocument{Matches: []softwarecomposition.Match{match}}}},
+	)
 }
 
 // reads counts the reads the test endpoint's storages served.
@@ -59,26 +96,37 @@ func (te *testEndpoint) servedTools(t *testing.T) []string {
 // namespace of the endpoint's URL (no namespace argument) and in another
 // namespace it answers RBAC_DENIED, and nothing is read.
 func TestEveryToolIsCheckedForTheCaller(t *testing.T) {
-	te := newTestEndpoint(t, "kubescape")
-	served := te.servedTools(t)
+	served := newTestEndpoint(t, "kubescape").servedTools(t)
 	require.NotEmpty(t, served)
 	for _, name := range served {
-		require.Contains(t, accessArgs, name, "add the tool to accessArgs, with arguments that read an object the test endpoint stores")
+		require.True(t, slices.ContainsFunc(accessCases, func(c accessCase) bool { return c.tool == name }),
+			"add a case for %s to accessCases, with arguments that read objects the test endpoint stores", name)
 	}
-	cert := te.frontCA.clientCert(t, frontProxyName)
+	for _, c := range accessCases {
+		require.Contains(t, served, c.tool, "accessCases has a tool the endpoint does not serve")
+	}
 
-	for _, name := range served {
+	for _, c := range accessCases {
+		name := c.name
+		if name == "" {
+			name = c.tool
+		}
 		t.Run(name, func(t *testing.T) {
+			te := newTestEndpoint(t, "kubescape")
+			if c.setup != nil {
+				c.setup(te)
+			}
+			cert := te.frontCA.clientCert(t, frontProxyName)
 			call := func(namespace string) (string, bool) {
 				args := map[string]any{}
-				for k, v := range accessArgs[name] {
+				for k, v := range c.args {
 					args[k] = v
 				}
 				if namespace != "" {
 					args["namespace"] = namespace
 				}
 				body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-					"params": map[string]any{"name": name, "arguments": args}})
+					"params": map[string]any{"name": c.tool, "arguments": args}})
 				require.NoError(t, err)
 				te.attrs = nil
 				return toolResult(t, te.call(t, "kagent", cert, agent, string(body)))
@@ -99,7 +147,8 @@ func TestEveryToolIsCheckedForTheCaller(t *testing.T) {
 			text, isError := call("kubescape")
 			require.False(t, isError, text)
 			checked("kubescape")
-			assert.Greater(t, te.reads(), before, "the tool read nothing")
+			// Every read is checked first: as many checks as reads.
+			assert.Len(t, te.attrs, te.reads()-before, "a read was not checked")
 
 			for _, denied := range []struct{ arg, namespace string }{
 				{"", "kagent"},         // the namespace in the endpoint's URL
@@ -117,15 +166,4 @@ func TestEveryToolIsCheckedForTheCaller(t *testing.T) {
 			}
 		})
 	}
-	assert.Empty(t, unservedAccessArgs(served), "accessArgs lists tools the endpoint does not serve")
-}
-
-func unservedAccessArgs(served []string) []string {
-	var extra []string
-	for name := range accessArgs {
-		if !slices.Contains(served, name) {
-			extra = append(extra, name)
-		}
-	}
-	return extra
 }
