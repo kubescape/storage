@@ -176,7 +176,9 @@ workload) and:
   not stored or the caller cannot list reports (the answer then has only the
   loaded vulnerabilities), or when the two reports come from different scans.
 
-`loaded_only` defaults to `true` there, so the entries are the same as before.
+`loaded_only` defaults to `true` there. The default response includes
+vulnerabilities marked as loaded, including CVEs found only in the image's
+report for a package matched in the filtered workload report.
 `loaded_only: false` also lists the image's other vulnerabilities. On any other
 report, `loaded_only: true` fails with a message that points to the workload
 reports. The `object_version` of such an answer covers both reports, so a
