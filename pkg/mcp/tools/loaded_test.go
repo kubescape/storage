@@ -437,3 +437,41 @@ func TestLoaded_ReportFromALearningProfileIsUnknown(t *testing.T) {
 		})
 	}
 }
+
+// namespaceDefaultingReader reads namespace "" as "kubescape", as the
+// kubescape CLI's reader does: the CLI serves these tools without an
+// endpoint URL, so a call without namespace reaches the tool with "".
+type namespaceDefaultingReader struct{ *memReader }
+
+func (r namespaceDefaultingReader) GetVulnerabilityManifest(ctx context.Context, namespace, name string) (*v1beta1.VulnerabilityManifest, error) {
+	if namespace == "" {
+		namespace = "kubescape"
+	}
+	return r.memReader.GetVulnerabilityManifest(ctx, namespace, name)
+}
+
+// The errors name the manifest by the namespace it was read from, also when
+// the call left namespace out and no default namespace is set.
+func TestLoaded_ErrorsNameTheManifestsNamespace(t *testing.T) {
+	r := namespaceDefaultingReader{newMemReader(
+		imageReport("nginx-0001", testImageID, "7", loadedCritical, idleCritical),
+		completedReport("deployment-web-nginx", testImageID, loadedCritical),
+	)}
+	call := func(args map[string]any) ToolError {
+		t.Helper()
+		req := mcp.CallToolRequest{}
+		req.Params.Name = "list_vulnerabilities_in_manifest"
+		req.Params.Arguments = args
+		res, err := listVulnerabilitiesInManifest(r)(context.Background(), req)
+		require.NoError(t, err)
+		return toolErrorOf(t, res)
+	}
+
+	te := call(map[string]any{"manifest_name": "nginx-0001", "loaded_only": true})
+	assert.Equal(t, ErrCodeInvalidArgument, te.Code)
+	assert.Contains(t, te.Message, "vulnerability manifest kubescape/nginx-0001 is not a workload's filtered report")
+
+	te = call(map[string]any{"manifest_name": "deployment-web-nginx", "object_version": "stale"})
+	assert.Equal(t, ErrCodeObjectChanged, te.Code)
+	assert.Contains(t, te.Message, "vulnerability manifest kubescape/deployment-web-nginx or its image's full report changed")
+}

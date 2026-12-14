@@ -105,7 +105,7 @@ func listVulnerabilitiesInManifest(r Reader) server.ToolHandlerFunc {
 		}
 		if opts.loadedOnly && !filtered {
 			return toolError(ErrCodeInvalidArgument,
-				fmt.Sprintf("vulnerability manifest %s/%s is not a workload's filtered report, so it does not say which packages are loaded at runtime; call list_vulnerability_manifests with level workload and call this tool with one of those reports (the ones with the same image-id use this image)", namespace, name),
+				fmt.Sprintf("vulnerability manifest %s/%s is not a workload's filtered report, so it does not say which packages are loaded at runtime; call list_vulnerability_manifests with level workload and call this tool with one of those reports (the ones with the same image-id use this image)", manifest.Namespace, manifest.Name),
 				map[string]any{"argument": "loaded_only"}), nil
 		}
 		if !filtered {
@@ -141,7 +141,7 @@ func listVulnerabilitiesInManifest(r Reader) server.ToolHandlerFunc {
 		if version != "" && version != got {
 			return toolError(ErrCodeObjectChanged,
 				fmt.Sprintf("vulnerability manifest %s/%s or its image's full report changed since object_version %q (it is now %q), for example after a rescan; start again from offset 0",
-					namespace, name, version, got),
+					manifest.Namespace, manifest.Name, version, got),
 				map[string]any{"argument": "object_version", "object_version": got}), nil
 		}
 		resp := listVulnerabilities(matches, opts, rt)
