@@ -222,10 +222,14 @@ the workload's container profiles, so it is only as complete as what the
 workload did while it was profiled. The list gives each policy's workload and
 its number of ingress and egress rules; the get returns the policy, ready to
 review and apply, and `known_servers`, the addresses in it that storage could
-name. A direction with no rules blocks all traffic once applied (storage writes
-that for a workload that had no such traffic while profiled), and `notes` says
-so. Storage makes the policies on every read and does not page them, so the
-list tool pages them with `limit` (default 100, maximum 500) and `offset`. The
+name. When a direction has no rules (storage writes that for a workload that
+had no such traffic while profiled), `notes` says that this policy allows no
+traffic in that direction: once applied, that traffic is blocked unless another
+NetworkPolicy that selects the workload's pods allows it, since Kubernetes
+allows what any of them allows. Storage makes the policies on every read and does not page them, so the
+list tool sorts them by name and pages them with `limit` (default 100, maximum
+500) and `offset`, so that a change in the order storage returns them in does
+not skip or repeat a policy. The
 tools are there when storage serves `generatednetworkpolicies`, which it does
 unless `disableVirtualCRDs` is set. Nothing is applied to the cluster.
 

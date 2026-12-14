@@ -1,7 +1,9 @@
 package tools
 
 import (
+	"cmp"
 	"context"
+	"slices"
 
 	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition/v1beta1"
@@ -36,13 +38,13 @@ var listGeneratedNetworkPoliciesTool = readOnlyTool(
 		mcp.Description("Maximum number of policies to return (optional, default 100, maximum 500)"),
 	),
 	mcp.WithNumber("offset",
-		mcp.Description("Number of policies to skip; pass the previous response's next_offset to get the next page (optional, default 0). The policies are generated again on every call, so a workload added or removed between two pages can move the others by one"),
+		mcp.Description("Number of policies to skip; pass the previous response's next_offset to get the next page (optional, default 0). Policies are listed by name and generated again on every call, so a workload added or removed between two pages can move the others by one"),
 	),
 )
 
 var getGeneratedNetworkPolicyTool = readOnlyTool(
 	"get_generated_network_policy",
-	mcp.WithDescription("Get the NetworkPolicy Kubescape suggests for one workload: a networking.k8s.io/v1 NetworkPolicy that allows only the traffic recorded in the workload's container profiles, ready to review and apply, and the known servers (DNS names) behind its IP blocks. notes warn when the policy blocks all traffic in a direction. Nothing is applied to the cluster"),
+	mcp.WithDescription("Get the NetworkPolicy Kubescape suggests for one workload: a networking.k8s.io/v1 NetworkPolicy that allows only the traffic recorded in the workload's container profiles, ready to review and apply, and the known servers (DNS names) behind its IP blocks. notes say when the policy allows no traffic in a direction. Nothing is applied to the cluster"),
 	mcp.WithString("namespace",
 		mcp.Description("Namespace of the workload (optional, defaults to the namespace in the endpoint's URL)"),
 	),
@@ -121,6 +123,13 @@ func listGeneratedNetworkPolicies(r GeneratedNetworkPolicyReader) server.ToolHan
 				KnownServers: len(np.PoliciesRef),
 			})
 		}
+		// Storage returns the policies in the order of the container profiles
+		// it makes them from, which can change between two calls. Pages follow
+		// the policies' names instead, so that a change in that order does
+		// not skip or repeat a policy.
+		slices.SortFunc(entries, func(a, b generatedNetworkPolicyEntry) int {
+			return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.PolicyName, b.PolicyName))
+		})
 		var result listGeneratedNetworkPoliciesResult
 		result.Policies, result.pageInfo = paginate(entries, p)
 		return jsonResult(result)
@@ -135,21 +144,24 @@ type getGeneratedNetworkPolicyResult struct {
 	Policy v1beta1.NetworkPolicy `json:"policy"`
 	// KnownServers name the addresses in the policy that storage recognised.
 	KnownServers []v1beta1.PolicyRef `json:"known_servers"`
-	// Notes warn about a direction the policy blocks entirely.
+	// Notes name the directions the policy allows no traffic in.
 	Notes []string `json:"notes,omitempty"`
 }
 
-// policyNotes says which directions the policy blocks completely: a policy
-// type with no rules allows no traffic at all, which is what storage writes
-// for a workload that had none while it was profiled.
+// policyNotes says which directions this policy allows no traffic in: a
+// policy type with no rules, which is what storage writes for a workload that
+// had no such traffic while it was profiled. Kubernetes allows the union of
+// every NetworkPolicy that selects a pod, so whether the traffic is blocked
+// once applied depends on the cluster's other policies; the notes say only
+// what this one allows.
 func policyNotes(spec *v1beta1.NetworkPolicySpec) []string {
 	var notes []string
 	for _, t := range spec.PolicyTypes {
 		switch {
 		case t == v1beta1.PolicyTypeIngress && len(spec.Ingress) == 0:
-			notes = append(notes, "no ingress rules: applied, this policy blocks all incoming traffic to the workload (none was recorded while it was profiled)")
+			notes = append(notes, "no ingress rules: this policy allows no incoming traffic to the workload (none was recorded while it was profiled); once applied, incoming traffic is blocked unless another NetworkPolicy that selects the workload's pods allows it")
 		case t == v1beta1.PolicyTypeEgress && len(spec.Egress) == 0:
-			notes = append(notes, "no egress rules: applied, this policy blocks all outgoing traffic from the workload, DNS included (none was recorded while it was profiled)")
+			notes = append(notes, "no egress rules: this policy allows no outgoing traffic from the workload, DNS included (none was recorded while it was profiled); once applied, outgoing traffic is blocked unless another NetworkPolicy that selects the workload's pods allows it")
 		}
 	}
 	return notes

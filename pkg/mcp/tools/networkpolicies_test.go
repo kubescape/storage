@@ -1,8 +1,10 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 
 	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
@@ -102,15 +104,18 @@ func TestGetGeneratedNetworkPolicy(t *testing.T) {
 	assert.Len(t, out.Policy.Spec.Egress, 1)
 	assert.JSONEq(t, `[]`, string(mustField(t, resultText(t, res), "known_servers")), "a policy with no known servers says so with []")
 
-	assert.Equal(t, []string{"no ingress rules: applied, this policy blocks all incoming traffic to the workload (none was recorded while it was profiled)"}, out.Notes,
-		"one egress rule and no ingress rule: only ingress is blocked")
+	assert.Equal(t, []string{"no ingress rules: this policy allows no incoming traffic to the workload (none was recorded while it was profiled); once applied, incoming traffic is blocked unless another NetworkPolicy that selects the workload's pods allows it"}, out.Notes,
+		"one egress rule and no ingress rule: only the ingress note")
 
-	// app-0 has no rule in either direction: both are blocked.
+	// app-0 has no rule in either direction: a note for each.
 	res = callConfigScanTool(t, r, "get_generated_network_policy", map[string]any{"policy_name": "deployment-app-0"})
 	require.False(t, res.IsError, resultText(t, res))
 	out = getGeneratedNetworkPolicyResult{}
 	require.NoError(t, json.Unmarshal([]byte(resultText(t, res)), &out))
-	assert.Len(t, out.Notes, 2)
+	assert.Equal(t, []string{
+		"no ingress rules: this policy allows no incoming traffic to the workload (none was recorded while it was profiled); once applied, incoming traffic is blocked unless another NetworkPolicy that selects the workload's pods allows it",
+		"no egress rules: this policy allows no outgoing traffic from the workload, DNS included (none was recorded while it was profiled); once applied, outgoing traffic is blocked unless another NetworkPolicy that selects the workload's pods allows it",
+	}, out.Notes)
 
 	res = callConfigScanTool(t, r, "get_generated_network_policy", map[string]any{"policy_name": "deployment-app-9"})
 	assert.True(t, res.IsError)
@@ -140,4 +145,46 @@ func TestNetworkPolicyToolsNeedANetworkPolicyReader(t *testing.T) {
 	for _, name := range policyTools {
 		assert.NotNil(t, with.GetTool(name))
 	}
+}
+
+// reorderingReader returns the namespace's policies in a different order on
+// every list, as storage does when the container profiles it groups them from
+// change order between two calls (one deleted and written again, say).
+type reorderingReader struct {
+	*memReader
+	lists int
+}
+
+func (r *reorderingReader) ListGeneratedNetworkPolicies(ctx context.Context, namespace string, opts metav1.ListOptions) (*v1beta1.GeneratedNetworkPolicyList, error) {
+	list, err := r.memReader.ListGeneratedNetworkPolicies(ctx, namespace, opts)
+	if err != nil {
+		return nil, err
+	}
+	r.lists++
+	if r.lists%2 == 0 {
+		slices.Reverse(list.Items)
+	}
+	return list, nil
+}
+
+// The pages follow the policies' names, not the order storage returns them
+// in, so a change in that order between two pages neither skips nor repeats a
+// policy.
+func TestListGeneratedNetworkPoliciesPagesInNameOrder(t *testing.T) {
+	// Without sorting, page 1 is app-1 and page 2, read after the order
+	// flipped, is app-1 again: app-0 is never listed.
+	r := &reorderingReader{memReader: policyReader(2)}
+	slices.Reverse(r.policies)
+	var names []string
+	args := map[string]any{"limit": 1.0}
+	for range 2 {
+		out := callPolicyList(t, r, args)
+		require.Len(t, out.Policies, 1)
+		names = append(names, out.Policies[0].PolicyName)
+		if out.NextOffset == nil {
+			break
+		}
+		args["offset"] = float64(*out.NextOffset)
+	}
+	assert.Equal(t, []string{"deployment-app-0", "deployment-app-1"}, names)
 }
