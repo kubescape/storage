@@ -1,0 +1,17 @@
+{
+  "call": {
+    "name": "list_generated_network_policies",
+    "arguments": {
+      "limit": 501,
+      "namespace": "kubescape"
+    }
+  },
+  "isError": true,
+  "response": {
+    "code": "INVALID_ARGUMENT",
+    "message": "limit must be between 1 and 500",
+    "details": {
+      "argument": "limit"
+    }
+  }
+}

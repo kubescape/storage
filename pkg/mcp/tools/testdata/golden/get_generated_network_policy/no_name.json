@@ -1,0 +1,16 @@
+{
+  "call": {
+    "name": "get_generated_network_policy",
+    "arguments": {
+      "namespace": "kubescape"
+    }
+  },
+  "isError": true,
+  "response": {
+    "code": "INVALID_ARGUMENT",
+    "message": "policy_name is required",
+    "details": {
+      "argument": "policy_name"
+    }
+  }
+}

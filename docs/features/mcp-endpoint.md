@@ -50,7 +50,7 @@ The chart creates two ClusterRoles for this:
 | ClusterRole | Grants |
 |---|---|
 | `kubescape-mcp-reader` | `create`, `get` on `mcpservers/mcp`; `get`, `list` on `vulnerabilitymanifests`, `workloadconfigurationscans` and `workloadconfigurationscansummaries` |
-| `kubescape-mcp-runtime-reader` | `get`, `list` on `containerprofiles` and `sbomsyfts` (runtime behaviour and full package inventories, so bound separately) |
+| `kubescape-mcp-runtime-reader` | `get`, `list` on `containerprofiles`, `generatednetworkpolicies` and `sbomsyfts` (runtime behaviour and full package inventories, so bound separately) |
 
 Bind them with RoleBindings, one per namespace the agent may use. For an agent
 running as `demo/agent` that calls the endpoint in `demo` and reads Kubescape's
@@ -59,15 +59,15 @@ results in `kubescape`:
 ```sh
 kubectl -n demo create rolebinding agent-mcp --clusterrole=kubescape-mcp-reader --serviceaccount=demo:agent
 kubectl -n kubescape create rolebinding agent-mcp --clusterrole=kubescape-mcp-reader --serviceaccount=demo:agent
-# only if the agent should see SBOMs and container profiles:
+# only if the agent should see SBOMs, container profiles and the network policies made from them:
 kubectl -n kubescape create rolebinding agent-mcp-runtime --clusterrole=kubescape-mcp-runtime-reader --serviceaccount=demo:agent
 
 kubectl auth can-i create mcpservers.spdx.softwarecomposition.kubescape.io --subresource=mcp -n demo --as=system:serviceaccount:demo:agent
 ```
 
 Vulnerability manifests and SBOMs are stored in Kubescape's namespace (usually
-`kubescape`). Configuration scans and container profiles are stored in the
-namespace of the workload.
+`kubescape`). Configuration scans, container profiles and generated network
+policies are in the namespace of the workload.
 
 ## Calling it
 
@@ -133,6 +133,8 @@ URL.
 | `failing_resources_by_control` | **`control_id`**, `namespace`, `kind`, `limit` | `workloadconfigurationscansummaries` |
 | `list_container_profiles` | `namespace`, `limit`, `continue` | `containerprofiles` |
 | `get_container_profile` | **`profile_name`**, `namespace`, `section`, `container`, `limit`, `offset` | `containerprofiles` |
+| `list_generated_network_policies` | `namespace`, `limit`, `offset` | `generatednetworkpolicies` |
+| `get_generated_network_policy` | **`policy_name`**, `namespace` | `generatednetworkpolicies` |
 
 `list_vulnerabilities_in_manifest` starts its answer with `counts` of every
 entry in the manifest by severity and fixable, before `min_severity` and
@@ -222,6 +224,23 @@ answered with zero counts and a `note`: check the control ID, and the namespace
 (summaries of cluster-scoped and RBAC resources are in Kubescape's own
 namespace). A summary rewritten while the tool reads (a rescan) is counted
 once, with what it said last.
+
+`list_generated_network_policies` and `get_generated_network_policy` read the
+NetworkPolicy storage suggests for each workload: it allows only the traffic in
+the workload's container profiles, so it is only as complete as what the
+workload did while it was profiled. The list gives each policy's workload and
+its number of ingress and egress rules; the get returns the policy, ready to
+review and apply, and `known_servers`, the addresses in it that storage could
+name. When a direction has no rules (storage writes that for a workload that
+had no such traffic while profiled), `notes` says that this policy allows no
+traffic in that direction: once applied, that traffic is blocked unless another
+NetworkPolicy that selects the workload's pods allows it, since Kubernetes
+allows what any of them allows. Storage makes the policies on every read and does not page them, so the
+list tool sorts them by name and pages them with `limit` (default 100, maximum
+500) and `offset`, so that a change in the order storage returns them in does
+not skip or repeat a policy. The
+tools are there when storage serves `generatednetworkpolicies`, which it does
+unless `disableVirtualCRDs` is set. Nothing is applied to the cluster.
 
 The tools that page through one object with `offset` return its
 `object_version` (its UID and resourceVersion). Pass it back with the next

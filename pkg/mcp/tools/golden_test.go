@@ -18,7 +18,8 @@ import (
 // schemas, and the answers to fixed calls on the objects in testdata, which
 // are cut from a real grype scan and syft SBOM of nginx (kubevuln's testdata)
 // from configuration scans that kubescape stored on a kind cluster, and from
-// the container profile in storage's network policy testdata. kubescape
+// the container profile in storage's network policy testdata, and the
+// network policy storage generates from that profile. kubescape
 // mcpserver serves the same tools, so its tests can read these files from the
 // storage module to check that both answer the same way.
 //
@@ -147,6 +148,14 @@ var goldenCalls = []struct {
 	{"failing_resources_by_control/no_control", goldenCall{"failing_resources_by_control", map[string]any{"namespace": "default"}}},
 	{"failing_resources_by_control/invalid_limit", goldenCall{"failing_resources_by_control", map[string]any{"namespace": "default", "control_id": "C-0016", "limit": 501.0}}},
 	{"get_container_profile/no_name", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape"}}},
+	{"list_generated_network_policies/default", goldenCall{"list_generated_network_policies", map[string]any{"namespace": "kubescape"}}},
+	{"list_generated_network_policies/path_namespace", goldenCall{"list_generated_network_policies", map[string]any{}}},
+	{"list_generated_network_policies/forbidden", goldenCall{"list_generated_network_policies", map[string]any{"namespace": restrictedNamespace}}},
+	{"list_generated_network_policies/invalid_limit", goldenCall{"list_generated_network_policies", map[string]any{"namespace": "kubescape", "limit": 501.0}}},
+	{"get_generated_network_policy/default", goldenCall{"get_generated_network_policy", map[string]any{"namespace": "kubescape", "policy_name": "deployment-operator"}}},
+	{"get_generated_network_policy/not_found", goldenCall{"get_generated_network_policy", map[string]any{"policy_name": "deployment-operator"}}},
+	{"get_generated_network_policy/forbidden", goldenCall{"get_generated_network_policy", map[string]any{"namespace": restrictedNamespace, "policy_name": "deployment-operator"}}},
+	{"get_generated_network_policy/no_name", goldenCall{"get_generated_network_policy", map[string]any{"namespace": "kubescape"}}},
 	{"get_container_profile/container_without_section", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "container": "operator"}}},
 	{"get_container_profile/container_of_learned_profile", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "section": "execs", "container": "operator"}}},
 }
@@ -170,6 +179,9 @@ func goldenServer(t *testing.T, opts ...Option) *server.MCPServer {
 	b, err = os.ReadFile(filepath.Join("testdata", "containerprofiles.json"))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(b, &r.profiles))
+	b, err = os.ReadFile(filepath.Join("testdata", "generatednetworkpolicies.json"))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(b, &r.policies))
 	s := server.NewMCPServer("kubescape-storage", "v1beta1")
 	Register(s, r, opts...)
 	return s

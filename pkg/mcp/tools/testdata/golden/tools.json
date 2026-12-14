@@ -150,6 +150,32 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
+    "description": "Get the NetworkPolicy Kubescape suggests for one workload: a networking.k8s.io/v1 NetworkPolicy that allows only the traffic recorded in the workload's container profiles, ready to review and apply, and the known servers (DNS names) behind its IP blocks. notes say when the policy allows no traffic in a direction. Nothing is applied to the cluster",
+    "inputSchema": {
+      "properties": {
+        "namespace": {
+          "description": "Namespace of the workload (optional, defaults to the namespace in the endpoint's URL)",
+          "type": "string"
+        },
+        "policy_name": {
+          "description": "Name of the policy, as returned by list_generated_network_policies: the workload's kind in lower case and its name, for example deployment-nginx",
+          "type": "string"
+        }
+      },
+      "required": [
+        "policy_name"
+      ],
+      "type": "object"
+    },
+    "name": "get_generated_network_policy"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "description": "Discover available security configuration scan results at workload level (this returns a list of manifests, not the scan results themselves, to get the scan results, use the get_configuration_security_scan_manifest tool)",
     "inputSchema": {
       "properties": {
@@ -230,6 +256,34 @@
       "type": "object"
     },
     "name": "list_container_profiles"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "List the NetworkPolicies Kubescape suggests for the workloads of a namespace, one per workload, generated from the traffic recorded in the workload's container profiles: only what the workload was seen to use is allowed. Each entry gives the workload and the size of its policy; get_generated_network_policy returns the policy itself. Nothing is applied to the cluster",
+    "inputSchema": {
+      "properties": {
+        "limit": {
+          "description": "Maximum number of policies to return (optional, default 100, maximum 500)",
+          "type": "number"
+        },
+        "namespace": {
+          "description": "Namespace to list (optional, defaults to the namespace in the endpoint's URL)",
+          "type": "string"
+        },
+        "offset": {
+          "description": "Number of policies to skip; pass the previous response's next_offset to get the next page (optional, default 0). Policies are listed by name and generated again on every call, so a workload added or removed between two pages can move the others by one",
+          "type": "number"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "list_generated_network_policies"
   },
   {
     "annotations": {

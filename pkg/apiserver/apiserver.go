@@ -459,6 +459,7 @@ func addMCPEndpoint(c completedConfig, m map[string]rest.Storage) error {
 		WorkloadConfigurationScans:         m["workloadconfigurationscans"],
 		WorkloadConfigurationScanSummaries: m["workloadconfigurationscansummaries"],
 		ContainerProfiles:                  m["containerprofiles"],
+		GeneratedNetworkPolicies:           m["generatednetworkpolicies"],
 		CallTimeout:                        c.ExtraConfig.StorageConfig.MCP.CallTimeout,
 		MaxResponseBytes:                   c.ExtraConfig.StorageConfig.MCP.MaxResponseBytes,
 	})

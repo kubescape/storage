@@ -1,0 +1,13 @@
+{
+  "call": {
+    "name": "get_generated_network_policy",
+    "arguments": {
+      "policy_name": "deployment-operator"
+    }
+  },
+  "isError": true,
+  "response": {
+    "code": "RESOURCE_NOT_FOUND",
+    "message": "generatednetworkpolicies.spdx.softwarecomposition.kubescape.io \"deployment-operator\" not found"
+  }
+}

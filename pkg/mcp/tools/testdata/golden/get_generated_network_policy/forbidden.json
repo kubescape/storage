@@ -1,0 +1,14 @@
+{
+  "call": {
+    "name": "get_generated_network_policy",
+    "arguments": {
+      "namespace": "restricted",
+      "policy_name": "deployment-operator"
+    }
+  },
+  "isError": true,
+  "response": {
+    "code": "RBAC_DENIED",
+    "message": "generatednetworkpolicies.spdx.softwarecomposition.kubescape.io \"deployment-operator\" is forbidden: User \"system:serviceaccount:kagent:agent\" cannot get resource \"generatednetworkpolicies\" in API group \"spdx.softwarecomposition.kubescape.io\" in the namespace \"restricted\""
+  }
+}

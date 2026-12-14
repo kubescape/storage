@@ -59,6 +59,10 @@ type Config struct {
 	WorkloadConfigurationScanSummaries rest.Storage
 	// ContainerProfiles is the containerprofiles REST storage.
 	ContainerProfiles rest.Storage
+	// GeneratedNetworkPolicies is the generatednetworkpolicies REST storage,
+	// or nil when storage does not serve it (disableVirtualCRDs): the network
+	// policy tools are then left out.
+	GeneratedNetworkPolicies rest.Storage
 	// CallTimeout bounds the work of one tool call.
 	CallTimeout time.Duration
 	// MaxResponseBytes caps the text of one tool result.
@@ -101,12 +105,19 @@ func New(cfg Config) (*Endpoint, error) {
 		return nil, errors.New("the containerprofiles storage cannot list and get")
 	}
 
+	var generatedNetworkPolicies listGetter
+	if cfg.GeneratedNetworkPolicies != nil {
+		if generatedNetworkPolicies, ok = cfg.GeneratedNetworkPolicies.(listGetter); !ok {
+			return nil, errors.New("the generatednetworkpolicies storage cannot list and get")
+		}
+	}
+
 	e := &Endpoint{frontProxy: frontProxyCheck(cfg.RequestHeader)}
 
 	s := server.NewMCPServer("kubescape-storage", "v1beta1", server.WithToolHandlerMiddleware(audit),
 		// After audit, so that the audit line records the limited answer.
 		server.WithToolHandlerMiddleware(limit(cfg.CallTimeout, cfg.MaxResponseBytes)))
-	tools.Register(s, &reader{
+	r := &reader{
 		authorizer:             cfg.Authorizer,
 		scheme:                 cfg.Scheme,
 		vulnerabilityManifests: vulnerabilityManifests,
@@ -114,7 +125,12 @@ func New(cfg Config) (*Endpoint, error) {
 		configurationScans:     configurationScans,
 		configurationSummaries: configurationScanSummaries,
 		containerProfiles:      containerProfiles,
-	})
+	}
+	if generatedNetworkPolicies != nil {
+		tools.Register(s, &networkPolicyReader{reader: r, generatedNetworkPolicies: generatedNetworkPolicies})
+	} else {
+		tools.Register(s, r)
+	}
 	e.mcp = server.NewStreamableHTTPServer(s,
 		server.WithStateLess(true),
 		server.WithDisableStreaming(true),
