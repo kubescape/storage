@@ -42,7 +42,7 @@ var listVulnerabilitiesInManifestTool = readOnlyTool(
 		mcp.Description("Only return vulnerabilities that have a fixed version (optional, default false)"),
 	),
 	mcp.WithBoolean("loaded_only",
-		mcp.Description("Only return vulnerabilities in packages loaded at runtime (optional). Needs a workload's filtered report (list_vulnerability_manifests with level workload), where it defaults to true; set it to false to also list the image's other vulnerabilities, marked loaded no when the report was made from the container's completed profile, unknown otherwise"),
+		mcp.Description("Only return vulnerabilities in packages loaded at runtime (optional). Needs a workload's filtered report (list_vulnerability_manifests with level workload), where it defaults to true; set it to false to also list the image's other vulnerabilities, marked loaded no when the report was made from the container's completed profile and with the image report's scanner and database versions, unknown otherwise"),
 	),
 	mcp.WithBoolean("include_details",
 		mcp.Description("Include description, CVSS, URLs, advisories and data source for each entry, and fix_data_source when the fixed version comes from another source (optional, default false; makes the response much larger)"),
@@ -156,9 +156,10 @@ func listVulnerabilitiesInManifest(r Reader) server.ToolHandlerFunc {
 const profileStatusAnnotation = "kubescape.io/profile-status"
 
 // runtimeInfo says which vulnerabilities of a workload's container are in
-// packages loaded at runtime: those in its filtered report. The others are
-// not loaded if the report was made from the container's complete profile,
-// and unknown otherwise.
+// packages loaded at runtime: the packages its filtered report names, whichever
+// vulnerabilities it lists for them. The others are not loaded if the report was
+// made from the container's complete profile and by the same scan setup as the
+// image's report (see addImageReport), and unknown otherwise.
 type runtimeInfo struct {
 	WorkloadReport    string `json:"workload_report"`
 	ImageReport       string `json:"image_report,omitempty"`
@@ -167,9 +168,13 @@ type runtimeInfo struct {
 	// loaded holds the filtered report's packages, PURL included; purls
 	// and imagePURLs hold, per package without its PURL, the PURLs the
 	// filtered and the image report give it ("" when they have none).
-	loaded     map[[5]string]bool
-	purls      map[[4]string]map[string]bool
-	imagePURLs map[[4]string]map[string]bool
+	loaded     map[[4]string]bool
+	purls      map[[3]string]map[string]bool
+	imagePURLs map[[3]string]map[string]bool
+	// tool made the filtered report; otherScan is whether the image's report
+	// was made by another scanner version or with another database.
+	tool      v1beta1.VulnerabilityManifestToolMeta
+	otherScan bool
 }
 
 func newRuntimeInfo(filtered *v1beta1.VulnerabilityManifest) *runtimeInfo {
@@ -184,8 +189,9 @@ func newRuntimeInfo(filtered *v1beta1.VulnerabilityManifest) *runtimeInfo {
 		// as it may have completed after the report was made.
 		ProfilingComplete: filtered.Annotations[helpersv1.CompletionMetadataKey] == helpersv1.Full &&
 			filtered.Annotations[profileStatusAnnotation] == helpersv1.Completed,
-		loaded: make(map[[5]string]bool, len(filtered.Spec.Payload.Matches)),
-		purls:  make(map[[4]string]map[string]bool, len(filtered.Spec.Payload.Matches)),
+		loaded: make(map[[4]string]bool, len(filtered.Spec.Payload.Matches)),
+		purls:  make(map[[3]string]map[string]bool, len(filtered.Spec.Payload.Matches)),
+		tool:   filtered.Spec.Metadata.Tool,
 	}
 	for _, m := range filtered.Spec.Payload.Matches {
 		rt.loaded[loadedKey(m)] = true
@@ -198,9 +204,19 @@ func newRuntimeInfo(filtered *v1beta1.VulnerabilityManifest) *runtimeInfo {
 	return rt
 }
 
-// addImageReport records the PURLs of the image report's packages.
+// addImageReport records the PURLs of the image report's packages, and whether
+// another scan setup made it. kubevuln makes a new image report once the scanner
+// or the vulnerability database has another version, for every workload of the
+// image; a workload's filtered report stays as it is until that workload is
+// scanned again. A report names only packages with a vulnerability, so a loaded
+// package that had none for the filtered report's scan is missing from it.
 func (rt *runtimeInfo) addImageReport(image *v1beta1.VulnerabilityManifest) {
-	rt.imagePURLs = make(map[[4]string]map[string]bool, len(image.Spec.Payload.Matches))
+	if tool := image.Spec.Metadata.Tool; tool.Version != rt.tool.Version || tool.DatabaseVersion != rt.tool.DatabaseVersion {
+		rt.otherScan = true
+		rt.Note = fmt.Sprintf("the workload's report (scanner %q, database %q) and the image's full report (scanner %q, database %q) come from different scans, so a package the workload's report does not name may still be loaded: its vulnerabilities are unknown until the workload is scanned again",
+			rt.tool.Version, rt.tool.DatabaseVersion, tool.Version, tool.DatabaseVersion)
+	}
+	rt.imagePURLs = make(map[[3]string]map[string]bool, len(image.Spec.Payload.Matches))
 	for _, m := range image.Spec.Payload.Matches {
 		k := packageKey(m)
 		if rt.imagePURLs[k] == nil {
@@ -214,13 +230,15 @@ func (rt *runtimeInfo) addImageReport(image *v1beta1.VulnerabilityManifest) {
 // the filtered report from packages of the image's SBOM, so a package keeps
 // its PURL in both, and the PURL tells apart packages that share a name,
 // version and type, such as org.first:parser and org.second:parser in Maven.
-func loadedKey(m v1beta1.Match) [5]string {
-	return [5]string{m.Vulnerability.ID, m.Artifact.Name, m.Artifact.Version, string(m.Artifact.Type), m.Artifact.PURL}
+// The vulnerability is not part of it: packages are loaded, not CVEs, and the
+// image's report can list a newer CVE for a package both reports name.
+func loadedKey(m v1beta1.Match) [4]string {
+	return [4]string{m.Artifact.Name, m.Artifact.Version, string(m.Artifact.Type), m.Artifact.PURL}
 }
 
 // packageKey is loadedKey without the PURL.
-func packageKey(m v1beta1.Match) [4]string {
-	return [4]string{m.Vulnerability.ID, m.Artifact.Name, m.Artifact.Version, string(m.Artifact.Type)}
+func packageKey(m v1beta1.Match) [3]string {
+	return [3]string{m.Artifact.Name, m.Artifact.Version, string(m.Artifact.Type)}
 }
 
 const (
@@ -230,13 +248,15 @@ const (
 )
 
 // state is yes only for a package the filtered report names with the same
-// PURL. When the filtered report names the same CVE, name, version and type
-// under another PURL, that is another package only if the image report holds
+// PURL. When the filtered report names the same name, version and type under
+// another PURL, that is another package only if the image report holds
 // it too (org.first:parser next to org.second:parser). Otherwise, or when
 // either side has no PURL, the two reports may write one package's PURL
 // differently (after a rescan with a newer scanner, say), so which package
 // the filtered report means cannot be told: the state is unknown, never yes
-// or no.
+// or no. A package the filtered report does not name is no only when that
+// report was made from the complete profile and by the image report's scan
+// setup.
 func (rt *runtimeInfo) state(m v1beta1.Match) string {
 	if rt.loaded[loadedKey(m)] {
 		return loadedYes
@@ -252,7 +272,7 @@ func (rt *runtimeInfo) state(m v1beta1.Match) string {
 			}
 		}
 	}
-	if rt.ProfilingComplete {
+	if rt.ProfilingComplete && !rt.otherScan {
 		return loadedNo
 	}
 	return loadedUnknown

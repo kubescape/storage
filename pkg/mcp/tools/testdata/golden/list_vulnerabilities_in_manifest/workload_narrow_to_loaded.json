@@ -17,7 +17,7 @@
     "counts": {
       "all": 8,
       "fixable": 4,
-      "loaded": 3,
+      "loaded": 5,
       "by_severity": {
         "Critical": {
           "all": 3,
@@ -27,7 +27,7 @@
         "High": {
           "all": 2,
           "fixable": 1,
-          "loaded": 0
+          "loaded": 1
         },
         "Low": {
           "all": 1,
@@ -37,7 +37,7 @@
         "Medium": {
           "all": 1,
           "fixable": 0,
-          "loaded": 0
+          "loaded": 1
         },
         "Negligible": {
           "all": 1,
@@ -54,7 +54,7 @@
         "Medium": 6
       },
       "fixable_only": 4,
-      "loaded_only": 3
+      "loaded_only": 5
     },
     "runtime": {
       "workload_report": "deployment-web-nginx-8b1f2c",

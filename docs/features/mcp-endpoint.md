@@ -159,15 +159,22 @@ workload) and:
   `runtime` says which. The completion alone is not enough: node-agent sets
   it as soon as it starts watching, and kubevuln makes filtered reports while
   the profile is still learning (`ready`). Reports without the profile status
-  give `unknown`. A package is matched by CVE, name, version, type and PURL, so
+  give `unknown`. A package is matched by name, version, type and PURL, so
   two packages that differ only in their PURL (`org.first:parser` and
-  `org.second:parser` in Maven) are told apart. When the filtered report names
+  `org.second:parser` in Maven) are told apart. The CVE is not compared: one
+  that only the image's report lists, for a package the filtered report names,
+  is `yes`. The two reports can come from different scans, because kubevuln
+  renews the image's report when its scanner or vulnerability database changes
+  and a workload's report when the workload is scanned again. When their
+  `spec.metadata.tool` `version` or `databaseVersion` differ, a package the
+  filtered report does not name is `unknown`, not `no`: it may be loaded and
+  have had no vulnerability at the time. When the filtered report names
   the same package under a PURL that the image's report does not have, or
   only one of the reports has a PURL, the entry is `unknown`: the reports may
   come from scans that write the PURL differently;
 - names both reports in `runtime`, with a `note` when the image's report is
-  not stored or the caller cannot list reports. The answer then has only the
-  loaded vulnerabilities.
+  not stored or the caller cannot list reports (the answer then has only the
+  loaded vulnerabilities), or when the two reports come from different scans.
 
 `loaded_only` defaults to `true` there, so the entries are the same as before.
 `loaded_only: false` also lists the image's other vulnerabilities. On any other
