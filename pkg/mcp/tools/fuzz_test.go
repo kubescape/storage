@@ -24,7 +24,9 @@ func FuzzPaging(f *testing.F) {
 	f.Add(uint16(10), 0.0, 0.0, true, false)
 	f.Add(uint16(10), 501.0, 0.0, true, false)
 	f.Add(uint16(10), 1.5, -1.0, true, true)
+	f.Add(uint16(10), 2.0, -1.0, false, true)
 	f.Add(uint16(10), 2.0, 100.0, true, true)
+	f.Add(uint16(10), 2.0, float64(1<<53), false, true)
 	f.Add(uint16(10), 2.0, math.MaxFloat64, false, true)
 	f.Add(uint16(10), math.NaN(), math.Inf(1), true, true)
 	const defaultLimit, maxLimit = 100, 500
@@ -37,31 +39,29 @@ func FuzzPaging(f *testing.F) {
 		if setOffset {
 			args["offset"] = offset
 		}
+		// Above 2^53 a JSON number is not an exact integer, and how Go turns
+		// such a float into an int depends on the platform: leave them out.
+		if (setLimit && math.Abs(limit) > 1<<53) || (setOffset && math.Abs(offset) > 1<<53) {
+			return
+		}
 		p, toolErr := parsePage(args, defaultLimit, maxLimit)
-		wantLimit, wantOffset := defaultLimit, 0
-		valid := true
-		if setLimit {
-			valid = valid && limit == math.Trunc(limit) && limit >= 1 && limit <= maxLimit
-			wantLimit = int(limit)
-		}
-		if setOffset {
-			valid = valid && offset == math.Trunc(offset) && offset >= 0 && offset < math.MaxInt64/2
-			wantOffset = int(offset)
-		}
+		valid := (!setLimit || (limit == math.Trunc(limit) && limit >= 1 && limit <= maxLimit)) &&
+			(!setOffset || (offset == math.Trunc(offset) && offset >= 0))
 		if toolErr != nil {
 			require.True(t, toolErr.IsError)
 			require.False(t, valid, "a valid page was refused: %v", args)
 			return
 		}
-		if setOffset && offset >= math.MaxInt64/2 {
-			// Accepted only where it converts to an int exactly; nothing to page.
-			valid = p.offset >= 0
-		}
 		require.True(t, valid, "an invalid page was accepted: %v -> %+v", args, p)
-		require.Equal(t, wantLimit, p.limit)
-		if offset < math.MaxInt64/2 {
-			require.Equal(t, wantOffset, p.offset)
+		wantLimit, wantOffset := defaultLimit, 0
+		if setLimit {
+			wantLimit = int(limit)
 		}
+		if setOffset {
+			wantOffset = int(offset)
+		}
+		require.Equal(t, wantLimit, p.limit)
+		require.Equal(t, wantOffset, p.offset)
 
 		items := make([]int, total)
 		for i := range items {
@@ -85,7 +85,7 @@ func FuzzPaging(f *testing.F) {
 		}
 
 		// Following next_offset from the start returns every item once.
-		var walked []int
+		walked := []int{}
 		next := page{limit: p.limit}
 		for pages := 0; ; pages++ {
 			require.LessOrEqual(t, pages, len(items)+1, "the pages do not end")
@@ -96,8 +96,7 @@ func FuzzPaging(f *testing.F) {
 			}
 			next.offset = *info.NextOffset
 		}
-		require.Equal(t, items, append([]int{}, walked...)[:len(walked)])
-		require.Len(t, walked, len(items))
+		require.Equal(t, items, walked)
 	})
 }
 
