@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
-	"sync"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/server"
@@ -100,12 +99,6 @@ func FuzzPaging(f *testing.F) {
 	})
 }
 
-var (
-	fuzzServerOnce sync.Once
-	fuzzServer     *server.MCPServer
-	fuzzArgNames   map[string][]string
-)
-
 // fuzzValue makes a JSON value of any kind from the fuzzer's inputs.
 func fuzzValue(kind uint8, num float64, str string) any {
 	switch kind % 7 {
@@ -126,60 +119,86 @@ func fuzzValue(kind uint8, num float64, str string) any {
 	}
 }
 
-// FuzzToolArguments starts from each golden call, which reads objects the
-// golden test data holds, and sets one or two of the tool's arguments to any
-// JSON value. Whatever the arguments, the tool answers with JSON: its result,
-// or a tool error with a known code. It never fails the call or panics.
-func FuzzToolArguments(f *testing.F) {
-	for i := range goldenCalls {
-		f.Add(uint8(i), uint8(0), uint8(0), 1.0, "", uint8(0), uint8(4), 0.0)
+// toolArgNames returns the argument names of each tool s serves, from its
+// input schema, sorted.
+func toolArgNames(t testing.TB, s *server.MCPServer) map[string][]string {
+	var list struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			InputSchema struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"inputSchema"`
+		} `json:"tools"`
 	}
-	for _, num := range []float64{-1, 0, 1.5, 501, 1e18, -1e308, math.Inf(1), math.NaN()} {
-		for i := range goldenCalls {
-			for arg := range uint8(10) {
-				f.Add(uint8(i), arg, uint8(1), num, "x", uint8(0), uint8(4), 0.0)
+	require.NoError(t, json.Unmarshal(handle(t, s, "tools/list", map[string]any{}), &list))
+	names := map[string][]string{}
+	for _, tl := range list.Tools {
+		for name := range tl.InputSchema.Properties {
+			names[tl.Name] = append(names[tl.Name], name)
+		}
+		slices.Sort(names[tl.Name])
+	}
+	return names
+}
+
+// FuzzToolArguments starts from each golden call, which reads objects the
+// golden test data holds, and sets one of the tool's arguments, or two
+// different ones, to any JSON value, null included. Whatever the arguments,
+// the tool answers with JSON: its result, or a tool error with a known code.
+// It never fails the call or panics.
+func FuzzToolArguments(f *testing.F) {
+	s := goldenServer(f)
+	argNames := toolArgNames(f, s)
+	// The seeds set one argument at a time: every argument of every golden
+	// call, to null and to each number below.
+	for i, gc := range goldenCalls {
+		names := argNames[gc.call.Name]
+		require.NotEmpty(f, names, gc.call.Name)
+		f.Add(uint8(i), uint8(0), uint8(4), 0.0, "", false, uint8(0), uint8(0), 0.0)
+		for arg := range names {
+			for _, num := range []float64{-1, 0, 1.5, 501, 1e18, -1e308} {
+				f.Add(uint8(i), uint8(arg), uint8(0), num, "x", false, uint8(0), uint8(0), 0.0)
 			}
+			f.Add(uint8(i), uint8(arg), uint8(4), 0.0, "", false, uint8(0), uint8(0), 0.0)
 		}
 	}
 	codes := []ErrorCode{ErrCodeResourceNotFound, ErrCodeRBACDenied, ErrCodeInvalidArgument, ErrCodeTimeout, ErrCodeResponseTooLarge, ErrCodeObjectChanged}
-	f.Fuzz(func(t *testing.T, call, arg, kind uint8, num float64, str string, arg2, kind2 uint8, num2 float64) {
-		fuzzServerOnce.Do(func() {
-			fuzzServer = goldenServer(t)
-			var list struct {
-				Tools []struct {
-					Name        string `json:"name"`
-					InputSchema struct {
-						Properties map[string]any `json:"properties"`
-					} `json:"inputSchema"`
-				} `json:"tools"`
-			}
-			require.NoError(t, json.Unmarshal(handle(t, fuzzServer, "tools/list", map[string]any{}), &list))
-			fuzzArgNames = map[string][]string{}
-			for _, tl := range list.Tools {
-				for name := range tl.InputSchema.Properties {
-					fuzzArgNames[tl.Name] = append(fuzzArgNames[tl.Name], name)
-				}
-				slices.Sort(fuzzArgNames[tl.Name])
-			}
-		})
+	f.Fuzz(func(t *testing.T, call, arg, kind uint8, num float64, str string, second bool, arg2, kind2 uint8, num2 float64) {
 		gc := goldenCalls[int(call)%len(goldenCalls)].call
-		names := fuzzArgNames[gc.Name]
-		require.NotEmpty(t, names, gc.Name)
+		names := argNames[gc.Name]
 		args := map[string]any{}
 		for k, v := range gc.Arguments {
 			args[k] = v
 		}
-		args[names[int(arg)%len(names)]] = fuzzValue(kind, num, str)
-		args[names[int(arg2)%len(names)]] = fuzzValue(kind2, num2, str)
-		if v, ok := args["namespace"]; ok && v == nil {
-			delete(args, "namespace")
+		set := map[string]any{names[int(arg)%len(names)]: fuzzValue(kind, num, str)}
+		if name := names[int(arg2)%len(names)]; second {
+			if _, ok := set[name]; !ok {
+				set[name] = fuzzValue(kind2, num2, str)
+			}
+		}
+		for name, v := range set {
+			args[name] = v
 		}
 		msg, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 			"params": map[string]any{"name": gc.Name, "arguments": args}})
 		if err != nil {
 			return // NaN and infinities have no JSON form, so no client can send them
 		}
-		b, err := json.Marshal(fuzzServer.HandleMessage(WithDefaultNamespace(context.Background(), goldenNamespace), msg))
+		// The call sends every value that was set, as it was set.
+		var sent struct {
+			Params struct {
+				Arguments map[string]json.RawMessage `json:"arguments"`
+			} `json:"params"`
+		}
+		require.NoError(t, json.Unmarshal(msg, &sent))
+		for name, v := range set {
+			want, err := json.Marshal(v)
+			require.NoError(t, err)
+			require.Contains(t, sent.Params.Arguments, name)
+			require.JSONEq(t, string(want), string(sent.Params.Arguments[name]), name)
+		}
+
+		b, err := json.Marshal(s.HandleMessage(WithDefaultNamespace(context.Background(), goldenNamespace), msg))
 		require.NoError(t, err)
 		var resp struct {
 			Result *struct {
