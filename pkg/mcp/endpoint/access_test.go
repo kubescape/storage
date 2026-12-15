@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
 // accessCase is one call of a tool: arguments that read objects the test
@@ -44,6 +45,37 @@ var accessCases = []accessCase{
 	{tool: "failing_resources_by_control", args: map[string]any{"control_id": "C-0017"}},
 	{tool: "list_container_profiles", args: map[string]any{}},
 	{tool: "get_container_profile", args: map[string]any{"profile_name": "replicaset-web-7d4b9c-nginx"}},
+	{tool: "list_generated_network_policies", args: map[string]any{}},
+	{tool: "get_generated_network_policy", args: map[string]any{"policy_name": "deployment-web"}},
+}
+
+// accessEndpoint is a test endpoint that also serves generated network
+// policies, as storage does unless disableVirtualCRDs is set, so that every
+// tool the endpoint can serve is served.
+type accessEndpoint struct {
+	*testEndpoint
+	policies    *fakePolicies
+	policyAttrs []authorizer.Attributes
+}
+
+func newAccessEndpoint(t *testing.T) *accessEndpoint {
+	t.Helper()
+	ae := &accessEndpoint{policies: &fakePolicies{items: []softwarecomposition.GeneratedNetworkPolicy{
+		{ObjectMeta: metav1.ObjectMeta{Namespace: "kubescape", Name: "deployment-web"},
+			Spec: softwarecomposition.NetworkPolicy{Kind: "NetworkPolicy", APIVersion: "networking.k8s.io/v1"}},
+	}}}
+	ae.testEndpoint = newTestEndpoint(t, "kubescape", withPolicies(ae.policies, "kubescape", &ae.policyAttrs))
+	return ae
+}
+
+// checks returns the access checks made since the last reset, of every
+// resource.
+func (ae *accessEndpoint) checks() []authorizer.Attributes {
+	return append(slices.Clone(ae.attrs), ae.policyAttrs...)
+}
+
+func (ae *accessEndpoint) resetChecks() {
+	ae.attrs, ae.policyAttrs = nil, nil
 }
 
 // storeFilteredReport adds a workload's filtered report and its image's full
@@ -67,8 +99,8 @@ func storeFilteredReport(te *testEndpoint) {
 }
 
 // reads counts the reads the test endpoint's storages served.
-func (te *testEndpoint) reads() int {
-	return te.lister.calls + te.sboms.calls + te.scans.calls + te.summaries.calls + te.profiles.calls
+func (ae *accessEndpoint) reads() int {
+	return ae.lister.calls + ae.sboms.calls + ae.scans.calls + ae.summaries.calls + ae.profiles.calls + ae.policies.calls
 }
 
 // servedTools returns the names tools/list gives.
@@ -96,7 +128,7 @@ func (te *testEndpoint) servedTools(t *testing.T) []string {
 // namespace of the endpoint's URL (no namespace argument) and in another
 // namespace it answers RBAC_DENIED, and nothing is read.
 func TestEveryToolIsCheckedForTheCaller(t *testing.T) {
-	served := newTestEndpoint(t, "kubescape").servedTools(t)
+	served := newAccessEndpoint(t).servedTools(t)
 	require.NotEmpty(t, served)
 	for _, name := range served {
 		require.True(t, slices.ContainsFunc(accessCases, func(c accessCase) bool { return c.tool == name }),
@@ -112,9 +144,9 @@ func TestEveryToolIsCheckedForTheCaller(t *testing.T) {
 			name = c.tool
 		}
 		t.Run(name, func(t *testing.T) {
-			te := newTestEndpoint(t, "kubescape")
+			te := newAccessEndpoint(t)
 			if c.setup != nil {
-				c.setup(te)
+				c.setup(te.testEndpoint)
 			}
 			cert := te.frontCA.clientCert(t, frontProxyName)
 			call := func(namespace string) (string, bool) {
@@ -128,13 +160,13 @@ func TestEveryToolIsCheckedForTheCaller(t *testing.T) {
 				body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 					"params": map[string]any{"name": c.tool, "arguments": args}})
 				require.NoError(t, err)
-				te.attrs = nil
+				te.resetChecks()
 				return toolResult(t, te.call(t, "kagent", cert, agent, string(body)))
 			}
 			checked := func(namespace string) {
 				t.Helper()
-				require.NotEmpty(t, te.attrs, "the read was not checked")
-				for _, a := range te.attrs {
+				require.NotEmpty(t, te.checks(), "the read was not checked")
+				for _, a := range te.checks() {
 					assert.Equal(t, agent.Name, a.GetUser().GetName())
 					assert.Equal(t, agent.Groups, a.GetUser().GetGroups())
 					assert.Equal(t, namespace, a.GetNamespace())
@@ -148,7 +180,7 @@ func TestEveryToolIsCheckedForTheCaller(t *testing.T) {
 			require.False(t, isError, text)
 			checked("kubescape")
 			// Every read is checked first: as many checks as reads.
-			assert.Len(t, te.attrs, te.reads()-before, "a read was not checked")
+			assert.Len(t, te.checks(), te.reads()-before, "a read was not checked")
 
 			for _, denied := range []struct{ arg, namespace string }{
 				{"", "kagent"},         // the namespace in the endpoint's URL
