@@ -71,7 +71,7 @@ func getError(err error, kind, namespace, name, listTool string) (*mcp.CallToolR
 	details := map[string]any{"name": name, "list_tool": listTool}
 	// without a namespace the reader uses its own default, which the tool
 	// cannot name (kubescape mcpserver sets none)
-	where := "the default namespace; pass namespace to search another one"
+	where := "the reader's default namespace; pass namespace to search another one"
 	if namespace != "" {
 		where = fmt.Sprintf("namespace %q", namespace)
 		details["namespace"] = namespace

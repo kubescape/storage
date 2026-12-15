@@ -59,7 +59,7 @@ func TestGetToolsNotFoundNamesTheNamespace(t *testing.T) {
 		t.Run(tt.tool+"/no namespace known", func(t *testing.T) {
 			te := callGetTool(t, context.Background(), tt.tool, tt.args)
 			assert.Equal(t, ErrCodeResourceNotFound, te.Code)
-			assert.Contains(t, te.Message, "the default namespace")
+			assert.Contains(t, te.Message, "the reader's default namespace")
 			assert.Contains(t, te.Message, tt.listTool)
 			assert.NotContains(t, te.Message, `namespace ""`)
 			assert.NotContains(t, te.Details, "namespace")
