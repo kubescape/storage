@@ -160,7 +160,7 @@ var goldenCalls = []struct {
 	{"get_container_profile/container_of_learned_profile", goldenCall{"get_container_profile", map[string]any{"namespace": "kubescape", "profile_name": "replicaset-operator-55df98fc6d", "section": "execs", "container": "operator"}}},
 }
 
-func goldenServer(t *testing.T, opts ...Option) *server.MCPServer {
+func goldenServer(t testing.TB, opts ...Option) *server.MCPServer {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "vulnerabilitymanifests.json"))
 	require.NoError(t, err)
@@ -188,7 +188,7 @@ func goldenServer(t *testing.T, opts ...Option) *server.MCPServer {
 }
 
 // handle sends one JSON-RPC request to s and returns its result.
-func handle(t *testing.T, s *server.MCPServer, method string, params any) json.RawMessage {
+func handle(t testing.TB, s *server.MCPServer, method string, params any) json.RawMessage {
 	t.Helper()
 	msg, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	require.NoError(t, err)
