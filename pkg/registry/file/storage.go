@@ -24,6 +24,7 @@ import (
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition/v1beta1"
 	"github.com/kubescape/storage/pkg/metrics"
+	"github.com/kubescape/storage/pkg/registry/file/profileutil"
 	"github.com/kubescape/storage/pkg/utils"
 	"github.com/spf13/afero"
 	"go.opentelemetry.io/otel"
@@ -54,8 +55,10 @@ const (
 )
 
 var (
-	ObjectCompletedError = errors.New("object is completed")
-	ObjectTooLargeError  = errors.New("object is too large")
+	// ObjectCompletedError and ObjectTooLargeError are the very values of
+	// package profileutil, so errors.Is matches either name.
+	ObjectCompletedError = profileutil.ObjectCompletedError
+	ObjectTooLargeError  = profileutil.ObjectTooLargeError
 	// ErrProfileFrozen is returned by consolidation's save when the persisted
 	// base ContainerProfile is already Completed/Full: nothing updates such a
 	// profile (softwarecomposition.IsCompletedFull).
