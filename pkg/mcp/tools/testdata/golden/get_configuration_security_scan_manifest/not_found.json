@@ -8,6 +8,11 @@
   "isError": true,
   "response": {
     "code": "RESOURCE_NOT_FOUND",
-    "message": "workloadconfigurationscans.spdx.softwarecomposition.kubescape.io \"deployment-web\" not found"
+    "message": "configuration scan \"deployment-web\" not found in namespace \"kagent\"; list_configuration_security_scan_manifests lists the configuration scans in a namespace",
+    "details": {
+      "list_tool": "list_configuration_security_scan_manifests",
+      "name": "deployment-web",
+      "namespace": "kagent"
+    }
   }
 }

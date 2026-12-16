@@ -167,7 +167,7 @@ func getConfigurationScan(r Reader) server.ToolHandlerFunc {
 		}
 		scan, err := r.GetWorkloadConfigurationScan(ctx, namespace, name)
 		if err != nil {
-			return readError(err)
+			return getError(err, "configuration scan", namespace, name, "list_configuration_security_scan_manifests")
 		}
 		if toolErr := checkObjectVersion(version, "configuration scan", scan); toolErr != nil {
 			return toolErr, nil

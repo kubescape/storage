@@ -8,6 +8,11 @@
   "isError": true,
   "response": {
     "code": "RESOURCE_NOT_FOUND",
-    "message": "containerprofiles.spdx.softwarecomposition.kubescape.io \"replicaset-operator-55df98fc6d\" not found"
+    "message": "container profile \"replicaset-operator-55df98fc6d\" not found in namespace \"kagent\"; list_container_profiles lists the container profiles in a namespace",
+    "details": {
+      "list_tool": "list_container_profiles",
+      "name": "replicaset-operator-55df98fc6d",
+      "namespace": "kagent"
+    }
   }
 }
