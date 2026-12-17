@@ -21,6 +21,7 @@ import (
 	"github.com/kubescape/storage/pkg/metrics"
 	"github.com/kubescape/storage/pkg/registry/file/callstack"
 	"github.com/kubescape/storage/pkg/registry/file/dynamicpathdetector"
+	"github.com/kubescape/storage/pkg/registry/file/profileutil"
 	"github.com/kubescape/storage/pkg/utils"
 	"golang.org/x/sync/errgroup"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -1303,15 +1304,9 @@ func mergePolicies(primary, secondary softwarecomposition.RulePolicy) softwareco
 	return mergedPolicy
 }
 
+// SplitProfileName calls profileutil.SplitProfileName.
 func SplitProfileName(profileName string) (name string, tsSuffix string) {
-	lastHyphenIndex := strings.LastIndex(profileName, "-")
-	if lastHyphenIndex == -1 {
-		// No hyphen found, so the whole string is the name, and suffix is empty
-		return profileName, ""
-	}
-	name = profileName[:lastHyphenIndex]
-	tsSuffix = profileName[lastHyphenIndex+1:]
-	return name, tsSuffix
+	return profileutil.SplitProfileName(profileName)
 }
 
 // isKeyNotFoundErr returns true if err indicates the key was not found (already deleted).
