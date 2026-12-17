@@ -56,9 +56,10 @@ const (
 
 var (
 	// ObjectCompletedError and ObjectTooLargeError are the very values of
-	// package profileutil, so errors.Is matches either name.
-	ObjectCompletedError = profileutil.ObjectCompletedError
-	ObjectTooLargeError  = profileutil.ObjectTooLargeError
+	// profileutil.ErrObjectCompleted and profileutil.ErrObjectTooLarge, so
+	// errors.Is matches either name.
+	ObjectCompletedError = profileutil.ErrObjectCompleted
+	ObjectTooLargeError  = profileutil.ErrObjectTooLarge
 	// ErrProfileFrozen is returned by consolidation's save when the persisted
 	// base ContainerProfile is already Completed/Full: nothing updates such a
 	// profile (softwarecomposition.IsCompletedFull).

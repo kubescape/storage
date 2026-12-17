@@ -10,12 +10,12 @@ import (
 )
 
 var (
-	// ObjectCompletedError is returned when a write targets an object that is
-	// already completed.
-	ObjectCompletedError = errors.New("object is completed")
-	// ObjectTooLargeError is returned when a write would make an object larger
-	// than the allowed size.
-	ObjectTooLargeError = errors.New("object is too large")
+	// ErrObjectCompleted is returned when a write targets an object that is
+	// already completed. Package file exports it as ObjectCompletedError.
+	ErrObjectCompleted = errors.New("object is completed")
+	// ErrObjectTooLarge is returned when a write would make an object larger
+	// than the allowed size. Package file exports it as ObjectTooLargeError.
+	ErrObjectTooLarge = errors.New("object is too large")
 )
 
 // SplitProfileName splits a profile name at its last hyphen into the name and
