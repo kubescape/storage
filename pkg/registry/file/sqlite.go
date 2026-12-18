@@ -313,7 +313,25 @@ func HostKeysToPath(prefix, root, kind, hostID, cloudAccountIdentifier, region, 
 }
 
 func K8sPathToKeys(path string) (string, string, string, string, string, string) {
-	s := strings.Split(path, "/")
+	return k8sPathParts(strings.Split(path, "/"))
+}
+
+// objectRowKey returns the SQLite identity of an exact object key. A scoped
+// ContainerProfile uses the three validated scope segments as its namespace
+// column: the separators preserve segment boundaries and cannot occur in a
+// Kubernetes namespace. List/export can rebuild the original path by joining
+// the namespace column and name, without changing the database schema.
+func objectRowKey(path string) (kind, namespace, name string) {
+	parts := strings.Split(path, "/")
+	if len(parts) == 7 && parts[1] == softwarecomposition.GroupName && IsContainerProfileKind(parts[2]) &&
+		parts[3] != "" && parts[4] != "" && parts[5] != "" && parts[6] != "" {
+		return parts[2], strings.Join(parts[3:6], "/"), parts[6]
+	}
+	_, _, kind, _, namespace, name = k8sPathParts(parts)
+	return
+}
+
+func k8sPathParts(s []string) (string, string, string, string, string, string) {
 	if len(s) >= 6 {
 		return s[0], s[1], s[2], s[3], s[4], s[5]
 	}
@@ -450,7 +468,7 @@ func countMetadata(conn *sqlite.Conn, path string) (int64, error) {
 
 // DeleteMetadata deletes metadata for the given path and unmarshals the deleted metadata into the provided runtime.Object.
 func DeleteMetadata(conn *sqlite.Conn, path string, metadata runtime.Object) error {
-	_, _, kind, _, namespace, name := K8sPathToKeys(path)
+	kind, namespace, name := objectRowKey(path)
 	observeStmt("DeleteMetadata")
 	err := sqlitex.Execute(conn,
 		`DELETE FROM metadata
@@ -476,7 +494,7 @@ func DeleteMetadata(conn *sqlite.Conn, path string, metadata runtime.Object) err
 
 // DeletePayloads deletes the payloads row for the given path, if any.
 func DeletePayloads(conn *sqlite.Conn, path string) error {
-	_, _, kind, _, namespace, name := K8sPathToKeys(path)
+	kind, namespace, name := objectRowKey(path)
 	observeStmt("DeletePayloads")
 	err := sqlitex.Execute(conn,
 		`DELETE FROM payloads
@@ -522,7 +540,7 @@ type fallbackCandidate struct {
 // payloads row is still reported (condition 4 must be observed, not inferred
 // from an empty result set). nil, nil when no metadata row exists at all.
 func readFallbackCandidate(conn *sqlite.Conn, path string) (*fallbackCandidate, error) {
-	_, _, kind, _, namespace, name := K8sPathToKeys(path)
+	kind, namespace, name := objectRowKey(path)
 	var out *fallbackCandidate
 	observeStmt("readFallbackCandidate")
 	err := sqlitex.Execute(conn,
@@ -559,7 +577,7 @@ func readFallbackCandidate(conn *sqlite.Conn, path string) (*fallbackCandidate, 
 // instead of decoding it: under the write gate the decode belongs after the
 // hold (INV-1′), not inside the RETURNING callback. nil when no row matched.
 func deleteMetadataRaw(conn *sqlite.Conn, path string) ([]byte, error) {
-	_, _, kind, _, namespace, name := K8sPathToKeys(path)
+	kind, namespace, name := objectRowKey(path)
 	var raw []byte
 	observeStmt("DeleteMetadata")
 	err := sqlitex.Execute(conn,
@@ -808,7 +826,7 @@ func ListTimeSeriesWithData(conn *sqlite.Conn) ([]string, error) {
 
 // ReadMetadata reads metadata for the given path and returns it as a byte slice.
 func ReadMetadata(conn *sqlite.Conn, path string) ([]byte, error) {
-	_, _, kind, _, namespace, name := K8sPathToKeys(path)
+	kind, namespace, name := objectRowKey(path)
 	var metadataJSON string
 	observeStmt("ReadMetadata")
 	err := sqlitex.Execute(conn,
@@ -842,7 +860,7 @@ func writeMetadata(conn *sqlite.Conn, path string, metadata runtime.Object) erro
 
 // WriteJSON writes the given JSON metadata to the database for the specified path.
 func WriteJSON(conn *sqlite.Conn, path string, metadataJSON []byte) error {
-	_, _, kind, _, namespace, name := K8sPathToKeys(path)
+	kind, namespace, name := objectRowKey(path)
 	observeStmt("WriteJSON")
 	err := sqlitex.Execute(conn,
 		`INSERT OR REPLACE INTO metadata

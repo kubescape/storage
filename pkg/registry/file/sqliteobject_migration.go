@@ -436,7 +436,7 @@ func (m *containerProfileMigrator) rewriteActions(key string, obj *softwarecompo
 		logger.L().Warning("containerprofile migration: encode payload failed; skipped", helpers.Error(err), helpers.String("key", key))
 		return nil
 	}
-	_, _, kind, _, namespace, name := K8sPathToKeys(key)
+	kind, namespace, name := objectRowKey(key)
 	actions := []migrationAction{{
 		name: "update-metadata",
 		exec: func(conn *sqlite.Conn) error {
@@ -487,7 +487,7 @@ func execInsertPayload(conn *sqlite.Conn, key, kind, namespace, name string, bod
 }
 
 func (m *containerProfileMigrator) deleteRowAction(key string) migrationAction {
-	_, _, kind, _, namespace, name := K8sPathToKeys(key)
+	kind, namespace, name := objectRowKey(key)
 	return migrationAction{
 		name: "delete-metadata",
 		exec: func(conn *sqlite.Conn) error {
@@ -605,7 +605,7 @@ func (m *containerProfileMigrator) reconcileOrphanPayloads(ctx context.Context) 
 		for _, key := range keys {
 			m.report.add(MigrationShapeOrphanPayload, "")
 			logger.L().Warning("containerprofile migration: payloads row without a metadata row (a legacy delete after a rollback); deleted", helpers.String("key", key))
-			_, _, kind, _, namespace, name := K8sPathToKeys(key)
+			kind, namespace, name := objectRowKey(key)
 			actions = append(actions, migrationAction{
 				name: "delete-payload",
 				exec: func(conn *sqlite.Conn) error {
@@ -776,7 +776,7 @@ func (m *containerProfileMigrator) importActions(key string, obj *softwarecompos
 		logger.L().Warning("containerprofile migration: encode payload failed; skipped", helpers.Error(err), helpers.String("key", key))
 		return nil
 	}
-	_, _, kind, _, namespace, name := K8sPathToKeys(key)
+	kind, namespace, name := objectRowKey(key)
 	return []migrationAction{
 		{
 			name: "insert-metadata",
