@@ -30,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kubescape/go-logger"
@@ -227,6 +228,18 @@ func reconcileStaleExportedFiles(ctx context.Context, pool *sqlitemigration.Pool
 			return nil
 		} else if !errors.Is(rerr, ErrMetadataNotFound) {
 			return fmt.Errorf("read metadata %s: %w", key, rerr)
+		}
+		// Before scoped keys had distinct rows, the account/region owned
+		// one shared metadata row. Its presence is not proof of this file's
+		// identity, but it prevents us from calling the file deleted.
+		if _, scope, _ := objectRowKey(key); strings.Contains(scope, "/") {
+			prefix, group, kind, _, account, region := K8sPathToKeys(key)
+			legacyKey := K8sKeysToPath(prefix, group, kind, "", account, region)
+			if _, rerr := ReadMetadata(conn, legacyKey); rerr == nil {
+				return nil
+			} else if !errors.Is(rerr, ErrMetadataNotFound) {
+				return fmt.Errorf("read legacy metadata %s: %w", legacyKey, rerr)
+			}
 		}
 		_, found, derr := decodeLegacyFileAt(ctx, fs, root, key)
 		if derr != nil && errors.Is(derr, errLegacyFileAccess) {
