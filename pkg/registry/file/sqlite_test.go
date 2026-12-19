@@ -120,6 +120,25 @@ func Test_K8sPathToKeys(t *testing.T) {
 			name:      "",
 		},
 		{
+			// A cluster-scoped key has no namespace segment, so its name lands
+			// in the namespace slot, dots and all. This is why K8sPathToKeys
+			// cannot apply namespace validation (#583).
+			test:      "cluster-scoped",
+			path:      K8sClusterScopedKeysToPath("", "spdx.softwarecomposition.kubescape.io", "collapseconfigurations", "team.default-config"),
+			kind:      "collapseconfigurations",
+			cluster:   "",
+			namespace: "team.default-config",
+			name:      "",
+		},
+		{
+			test:      "built with K8sKeysToPath",
+			path:      K8sKeysToPath("", "spdx.softwarecomposition.kubescape.io", "containerprofiles", "my-cluster", "default", "my-name"),
+			kind:      "containerprofiles",
+			cluster:   "my-cluster",
+			namespace: "default",
+			name:      "my-name",
+		},
+		{
 			test:      "very short path",
 			path:      "/spdx.softwarecomposition.kubescape.io",
 			kind:      "",

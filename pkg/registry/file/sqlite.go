@@ -312,6 +312,25 @@ func HostKeysToPath(prefix, root, kind, hostID, cloudAccountIdentifier, region, 
 	return fmt.Sprintf("%s/%s/%s/%s/%s/%s/%s", prefix, root, kind, hostID, cloudAccountIdentifier, region, name)
 }
 
+// K8sPathToKeys splits a storage key into prefix, root, kind, cluster,
+// namespace and name. It receives already-joined keys of several shapes and
+// cannot tell them apart, so the "namespace" it returns is only a namespace for
+// namespaced Kubernetes keys:
+//
+//	<prefix>/<root>/<kind>/<namespace>/<name>            namespace, name
+//	<prefix>/<root>/<kind>/<cluster>/<namespace>/<name>  cluster, namespace, name
+//	<prefix>/<root>/<kind>/<namespace>                   namespace (list in a namespace)
+//	<prefix>/<root>/<kind>                               all empty (list across namespaces)
+//	<prefix>/<root>/<kind>/<name>                        the cluster-scoped object's name, as namespace
+//
+// It deliberately does not validate the namespace (#583). A cluster-scoped name
+// (K8sClusterScopedKeysToPath) lands in the namespace slot and may contain dots,
+// which a namespace may not, so a namespace check here would reject valid keys.
+// It also has no way to report an error to its callers, and the payload file
+// path is built from the raw key (filepath.Join(s.root, key)), not from what this
+// returns. Segments are validated where they are still separate values instead:
+// the REST store validates the namespace before building a key (#539) and
+// ValidateProfileIdentifier checks container profile keys.
 func K8sPathToKeys(path string) (string, string, string, string, string, string) {
 	s := strings.Split(path, "/")
 	if len(s) >= 6 {
