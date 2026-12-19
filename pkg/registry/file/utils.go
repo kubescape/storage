@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -171,26 +172,42 @@ func payloadPathToKey(path string) string {
 // into the row on the way, and returns the JSON the row holds next to the parsed form.
 func (h *ResourcesCleanupHandler) readMetadata(ctx context.Context, conn *sqlite.Conn, payloadFilePath string) (*metav1.ObjectMeta, []byte, error) {
 	key := payloadPathToKey(payloadFilePath)
-	metadataJSON, err := ReadMetadata(conn, key)
-	if err == nil {
+	metadataJSON, readErr := ReadMetadata(conn, key)
+	if readErr == nil {
 		metadata, err := loadMetadata(metadataJSON)
 		if err == nil {
 			return metadata, metadataJSON, nil
 		}
-	} else if !errors.Is(err, ErrMetadataNotFound) {
+	} else if !errors.Is(readErr, ErrMetadataNotFound) {
 		// The row could not be read (a busy or interrupted connection), which says
 		// nothing about whether it exists: never treat that as a missing row, which
 		// would remove a live payload below.
-		return nil, nil, fmt.Errorf("read metadata: %w", err)
+		return nil, nil, fmt.Errorf("read metadata for %s: %w", key, readErr)
 	}
 	// end of happy path - migration starts here
 	// try to find old metadata file
 	metadataFilePath := payloadFilePath[:len(payloadFilePath)-len(GobExt)] + MetadataExt
-	metadataJSON, err = afero.ReadFile(h.appFs, metadataFilePath)
+	metadataJSON, err := afero.ReadFile(h.appFs, metadataFilePath)
 	if err != nil {
-		// no metadata in SQLite nor on disk, delete payload file
-		h.deleteFunc(h.appFs, payloadFilePath)
-		return nil, nil, fmt.Errorf("failed to read metadata file: %w", err)
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, nil, fmt.Errorf("failed to read metadata file: %w", err)
+		}
+		if readErr == nil {
+			// the row is there but does not parse; leave both in place
+			return nil, nil, fmt.Errorf("failed to parse metadata of %s", key)
+		}
+		// no metadata in SQLite nor on disk. A Create renames its payload into place
+		// before its row commits, so the row is read again under the write lock, which
+		// the create still holds, and only a payload still without a row is reserved
+		// for removal, the way a stale payload is.
+		reserved, err := h.reserveOrphanPayload(ctx, conn, resourceFromKey(key), key, payloadFilePath)
+		if err != nil {
+			return nil, nil, err
+		}
+		if reserved != "" {
+			h.deleteFunc(h.appFs, reserved)
+		}
+		return nil, nil, fmt.Errorf("no metadata for %s: %w", key, ErrMetadataNotFound)
 	}
 	// write to SQLite (W9b: through the gate when there is one)
 	err = h.write(ctx, conn, holdPathCleanupMigrate, resourceFromKey(key), func(_ context.Context, conn *sqlite.Conn) error {
