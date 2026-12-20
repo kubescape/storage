@@ -42,7 +42,19 @@ one SQLite transaction none of those states is representable, and the compare-an
 | Cleanup | `ContainerProfileKind` is never in the generic relevancy walk's handler map (`initResourceToKindHandler`): the ContainerProfile arm — `deleteByTemplateHashOrWlid` plus, with relevancy on, the two missing-annotation handlers (`ResourcesCleanupHandler.ContainerProfileHandlers`) — runs from `ContainerProfileProcessor.cleanup()` only. Under the flag the handler carries the ObjectStore (`SetContainerProfileStore`, wired in `apiserver.go`), enumerates the namespace's **rows** and reclaims through `ObjectStore.Delete` (one gated transaction over the three tables, `Deleted` dispatched after). No CP file is read, written or removed. Flag-off keeps the file walk. |
 
 Flag off keeps the legacy store everywhere, without the backend's pragma, ownership guard,
-write gate or startup migration. The rollback-safety checks described below still apply.
+write gate or filesystem-to-SQLite import. The rollback-safety checks described below still apply.
+
+### Existing ECS and host profile keys
+
+Before either backend starts serving, cloud-mode startup checks for old ContainerProfile SQLite
+rows keyed by account and region instead of their complete profile identity. A move requires the
+configured host type, stored metadata, and the surviving filesystem or native SQLite payload to
+agree on the full scope, profile name, UID, and resource version. Existing exact destinations are
+never replaced. Native metadata and its payload move in the same transaction; legacy files keep
+their original path. The earlier filesystem-import completion marker does not skip this check.
+
+Missing, conflicting, or ambiguous data is not assigned to a profile. The startup check does not
+restore already overwritten content. Kubernetes-mode configurations are unchanged.
 
 ## Data migration (`file.MigrateContainerProfiles`)
 

@@ -33,6 +33,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/armosec/armoapi-go/armotypes"
 	"github.com/kubescape/go-logger"
 	"github.com/kubescape/go-logger/helpers"
 	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
@@ -91,6 +92,9 @@ const (
 
 // ContainerProfileMigrationOptions tunes MigrateContainerProfiles.
 type ContainerProfileMigrationOptions struct {
+	// ScopedHostType keeps unresolved scoped legacy rows out of Kubernetes-style orphan deletion.
+	ScopedHostType armotypes.HostType
+
 	// BatchSize is the number of objects per transaction; non-positive =
 	// DefaultMigrationBatchSize.
 	BatchSize int
@@ -334,6 +338,9 @@ func (m *containerProfileMigrator) prepareCandidate(ctx context.Context, c *migr
 		m.report.add(MigrationShapeUndecodable, "row")
 		logger.L().Warning("containerprofile migration: metadata row is not JSON; skipped", helpers.Error(err), helpers.String("key", key))
 		return nil
+	}
+	if scopedUpgradeKey(m.opts.ScopedHostType, c.namespace, c.name, &row.ObjectMeta) != "" {
+		return nil // the scoped startup reconciliation could not prove ownership
 	}
 	rowRV := parseRV(row.ResourceVersion)
 	obj, found, err := m.decodeLegacyFile(ctx, key)
