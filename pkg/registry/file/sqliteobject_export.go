@@ -30,7 +30,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/kubescape/go-logger"
@@ -72,8 +71,11 @@ type ContainerProfileExportReport struct {
 	// survived. Left in place, an old binary reads it back after downgrade
 	// and resurrects the deleted object.
 	StaleFilesRemoved int
-	DryRun            bool
-	Elapsed           time.Duration
+	// AmbiguousFiles counts scoped files quarantined (or proposed in dry-run)
+	// because only a shared pre-upgrade metadata row remains.
+	AmbiguousFiles int
+	DryRun         bool
+	Elapsed        time.Duration
 }
 
 type exportRow struct {
@@ -159,7 +161,7 @@ func ExportContainerProfiles(ctx context.Context, pool *sqlitemigration.Pool, fs
 			report.Exported++
 		}
 	}
-	stale, err := reconcileStaleExportedFiles(ctx, pool, fs, root, opts.DryRun)
+	stale, err := reconcileStaleExportedFiles(ctx, pool, fs, root, report)
 	if err != nil {
 		return report, err
 	}
@@ -189,7 +191,7 @@ func ExportContainerProfiles(ctx context.Context, pool *sqlitemigration.Pool, fs
 // close, and removing it would just be destroying data outside this tool's
 // contract (matches sweepFiles' migration-side handling of undecodable
 // content).
-func reconcileStaleExportedFiles(ctx context.Context, pool *sqlitemigration.Pool, fs afero.Fs, root string, dryRun bool) (int, error) {
+func reconcileStaleExportedFiles(ctx context.Context, pool *sqlitemigration.Pool, fs afero.Fs, root string, report *ContainerProfileExportReport) (int, error) {
 	dir := filepath.Join(root, softwarecomposition.GroupName, ContainerProfileKind)
 	// A real filesystem error here (e.g. permission denied) must not read as
 	// "the directory doesn't exist": DirExists returns exists=false on ANY
@@ -209,7 +211,7 @@ func reconcileStaleExportedFiles(ctx context.Context, pool *sqlitemigration.Pool
 		return 0, fmt.Errorf("containerprofile export: take connection: %w", err)
 	}
 	defer pool.Put(conn)
-	var stale []string
+	var stale, ambiguous []string
 	walkErr := afero.Walk(fs, dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
@@ -229,18 +231,6 @@ func reconcileStaleExportedFiles(ctx context.Context, pool *sqlitemigration.Pool
 		} else if !errors.Is(rerr, ErrMetadataNotFound) {
 			return fmt.Errorf("read metadata %s: %w", key, rerr)
 		}
-		// Before scoped keys had distinct rows, the account/region owned
-		// one shared metadata row. Its presence is not proof of this file's
-		// identity, but it prevents us from calling the file deleted.
-		if _, scope, _ := objectRowKey(key); strings.Contains(scope, "/") {
-			prefix, group, kind, _, account, region := K8sPathToKeys(key)
-			legacyKey := K8sKeysToPath(prefix, group, kind, "", account, region)
-			if _, rerr := ReadMetadata(conn, legacyKey); rerr == nil {
-				return nil
-			} else if !errors.Is(rerr, ErrMetadataNotFound) {
-				return fmt.Errorf("read legacy metadata %s: %w", legacyKey, rerr)
-			}
-		}
 		_, found, derr := decodeLegacyFileAt(ctx, fs, root, key)
 		if derr != nil && errors.Is(derr, errLegacyFileAccess) {
 			// A real filesystem error (permission denied, I/O failure), not
@@ -252,13 +242,36 @@ func reconcileStaleExportedFiles(ctx context.Context, pool *sqlitemigration.Pool
 			// Undecodable, or raced away between Walk and here: leave it.
 			return nil
 		}
+		if shared, err := hasLegacyScopedMetadata(conn, key); err != nil {
+			return err
+		} else if shared {
+			ambiguous = append(ambiguous, path)
+			return nil
+		}
 		stale = append(stale, path)
 		return nil
 	})
 	if walkErr != nil {
 		return 0, fmt.Errorf("containerprofile export: reconcile stale files: %w", walkErr)
 	}
-	if dryRun {
+	// Keep ambiguous bytes off the legacy serving path. The bounded
+	// basename also works for profiles already at the filename limit.
+	for _, path := range ambiguous {
+		dst := makeTempPayloadPath(path, ".ambiguous")
+		if _, err := fs.Stat(dst); err == nil {
+			return 0, fmt.Errorf("containerprofile export: refusing to overwrite %s", dst)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return 0, fmt.Errorf("containerprofile export: stat %s: %w", dst, err)
+		}
+		if !report.DryRun {
+			if err := fs.Rename(path, dst); err != nil {
+				return 0, fmt.Errorf("containerprofile export: quarantine %s: %w", path, err)
+			}
+		}
+		report.AmbiguousFiles++
+		logger.L().Warning("containerprofile export: ambiguous scoped file quarantine", helpers.String("path", path), helpers.String("destination", dst), helpers.Interface("dryRun", report.DryRun))
+	}
+	if report.DryRun {
 		for _, path := range stale {
 			logger.L().Warning("containerprofile export: stale payload file with no metadata row would be removed", helpers.String("path", path))
 		}

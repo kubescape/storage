@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/armosec/armoapi-go/armotypes"
 	"github.com/kubescape/go-logger"
@@ -171,4 +172,24 @@ func scopedUpgradePayload(ctx context.Context, pool *sqlitemigration.Pool, fs af
 		return nil, nil
 	}
 	return &profile, nil
+}
+
+// hasLegacyScopedMetadata checks the pre-upgrade address after an exact
+// lookup misses. A shared row prevents treating a file as an orphan but
+// cannot prove that the file belongs to a live profile.
+func hasLegacyScopedMetadata(conn *sqlite.Conn, key string) (bool, error) {
+	_, scope, _ := objectRowKey(key)
+	if !strings.Contains(scope, "/") {
+		return false, nil
+	}
+	prefix, group, kind, _, account, region := K8sPathToKeys(key)
+	legacyKey := K8sKeysToPath(prefix, group, kind, "", account, region)
+	_, err := ReadMetadata(conn, legacyKey)
+	if errors.Is(err, ErrMetadataNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read legacy metadata %s: %w", legacyKey, err)
+	}
+	return true, nil
 }

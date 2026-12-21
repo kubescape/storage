@@ -59,6 +59,9 @@ func main() {
 	}
 	fmt.Printf("cpexport: exported=%d legacySkipped=%d undecodable=%d dryRun=%v elapsed=%s\n",
 		report.Exported, report.LegacySkipped, report.Undecodable, report.DryRun, report.Elapsed)
+	if report.AmbiguousFiles > 0 {
+		fmt.Fprintf(os.Stderr, "cpexport: ambiguous scoped files=%d (dryRun=%v), inspect quarantine paths before rollback\n", report.AmbiguousFiles, report.DryRun)
+	}
 	if report.Undecodable > 0 {
 		os.Exit(2)
 	}

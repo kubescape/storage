@@ -722,6 +722,14 @@ func (m *containerProfileMigrator) sweepFiles(ctx context.Context) (int, error) 
 		} else if !errors.Is(rerr, ErrMetadataNotFound) {
 			return fmt.Errorf("read metadata %s: %w", key, rerr)
 		}
+		// Respect startup reconciliation even on the first import, when
+		// an ambiguous legacy file would otherwise become an exact row.
+		if shared, err := hasLegacyScopedMetadata(conn, key); err != nil {
+			return err
+		} else if shared {
+			logger.L().Warning("containerprofile migration: ambiguous scoped file skipped", helpers.String("key", key))
+			return nil
+		}
 		orphans = append(orphans, key)
 		return nil
 	})

@@ -2,9 +2,12 @@ package file
 
 import (
 	"context"
+	"encoding/json"
+	"path/filepath"
 	"testing"
 
 	"github.com/armosec/armoapi-go/armotypes"
+	profilelabels "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition/install"
 	"github.com/spf13/afero"
@@ -79,32 +82,82 @@ func TestScopedContainerProfileMetadataIdentity(t *testing.T) {
 	}
 }
 
-// A pre-fix database can still have its old account/region row and the
-// original payload file. A read must not return that ambiguous row as an exact
-// match, but a rollback export must not destroy the surviving legacy file.
-func TestExportKeepsScopedProfileWithAmbiguousLegacyMetadata(t *testing.T) {
-	e := newMigrationEnv(t, afero.NewMemMapFs())
-	id := armotypes.ProfileIdentifier{
-		ProfileScope: armotypes.ProfileScope{
-			HostType: armotypes.HostTypeEcsEc2, Cluster: "demo-cluster",
-			CloudAccountIdentifier: "demo-account", Region: "demo-region",
-		},
-		Name: "legacy-profile",
-	}
-	key := BuildContainerProfileKey(id, ContainerProfileKind)
-	require.NoError(t, e.legacy.Create(e.ctx, key, e.plain(id.Name), nil, 0))
-	// Move the new exact row to the location used by the old implementation.
-	_, _, kind, _, account, region := K8sPathToKeys(key)
-	legacyKey := K8sKeysToPath("", softwarecomposition.GroupName, kind, "", account, region)
-	raw, err := ReadMetadata(e.fixture, key)
-	require.NoError(t, err)
-	require.NoError(t, WriteJSON(e.fixture, legacyKey, raw))
-	require.NoError(t, DeleteMetadata(e.fixture, key, nil))
-	_, err = ReadMetadata(e.fixture, key)
-	require.ErrorIs(t, err, ErrMetadataNotFound)
+// A retained account/region row cannot establish ownership of a file.
+func TestScopedProfileAmbiguousFile(t *testing.T) {
+	for _, scenario := range []string{"first-import", "native-delete", "orphan"} {
+		t.Run(scenario, func(t *testing.T) {
+			e := newMigrationEnv(t, afero.NewMemMapFs())
+			id := armotypes.ProfileIdentifier{
+				ProfileScope: armotypes.ProfileScope{
+					HostType: armotypes.HostTypeEcsEc2, Cluster: "demo-cluster",
+					CloudAccountIdentifier: "demo-account", Region: "demo-region",
+				},
+				Name: "legacy-profile",
+			}
+			key := BuildContainerProfileKey(id, ContainerProfileKind)
+			p := e.plain(id.Name)
+			p.Annotations = map[string]string{
+				profilelabels.ClusterMetadataKey:                id.Cluster,
+				profilelabels.CloudAccountIdentifierMetadataKey: id.CloudAccountIdentifier,
+				profilelabels.RegionMetadataKey:                 id.Region,
+			}
+			require.NoError(t, e.legacy.Create(e.ctx, key, p, nil, 0))
+			path := makePayloadPath(filepath.Join(DefaultStorageRoot, key))
+			original, err := afero.ReadFile(e.fs, path)
+			require.NoError(t, err)
+			legacyKey := K8sKeysToPath("", softwarecomposition.GroupName, ContainerProfileKind, "", id.CloudAccountIdentifier, id.Region)
+			raw, err := ReadMetadata(e.fixture, key)
+			require.NoError(t, err)
+			var row PartialObjectMetadata
+			require.NoError(t, json.Unmarshal(raw, &row))
+			row.UID = "conflicting-uid"
+			if scenario == "native-delete" {
+				row.Name = "sibling"
+			}
+			raw, err = json.Marshal(row)
+			require.NoError(t, err)
+			if scenario != "orphan" {
+				require.NoError(t, WriteJSON(e.fixture, legacyKey, raw))
+			}
+			if scenario != "native-delete" {
+				require.NoError(t, DeleteMetadata(e.fixture, key, nil))
+			}
+			e.startNew()
+			require.NoError(t, ReconcileScopedContainerProfileKeys(e.ctx, e.pool, e.gate, e.fs, DefaultStorageRoot, e.scheme, id.HostType, false))
+			opts := ContainerProfileMigrationOptions{ScopedHostType: id.HostType}
+			require.True(t, e.mustMigrate(opts).SweepsRun)
+			if scenario == "orphan" {
+				require.Equal(t, id.Name, e.mustStoreGet(key).Name)
+				return
+			}
+			if scenario == "native-delete" {
+				require.NoError(t, e.store.Delete(e.ctx, key, &softwarecomposition.ContainerProfile{}, nil, nil, nil, storage.DeleteOptions{}))
+			}
+			_, err = e.storeGet(key)
+			require.True(t, storage.IsNotFound(err), "unexpected exact read: %v", err)
+			_, err = ReadMetadata(e.fixture, legacyKey)
+			require.NoError(t, err)
+			e.stopNew()
 
-	require.Zero(t, e.export(ContainerProfileExportOptions{}).StaleFilesRemoved)
-	got, err := e.storeGetLegacy(key)
-	require.NoError(t, err)
-	assert.Equal(t, id.Name, got.Name)
+			require.Equal(t, 1, e.export(ContainerProfileExportOptions{DryRun: true}).AmbiguousFiles)
+			got, err := afero.ReadFile(e.fs, path)
+			require.NoError(t, err)
+			require.Equal(t, original, got)
+			report := e.export(ContainerProfileExportOptions{})
+			require.Zero(t, report.StaleFilesRemoved)
+			require.Equal(t, 1, report.AmbiguousFiles)
+			_, err = e.storeGetLegacy(key)
+			require.True(t, storage.IsNotFound(err), "ambiguous payload still served: %v", err)
+			saved, err := afero.ReadFile(e.fs, makeTempPayloadPath(path, ".ambiguous"))
+			require.NoError(t, err)
+			require.Equal(t, original, saved)
+
+			// A later export must never overwrite the only recovery copy.
+			require.NoError(t, afero.WriteFile(e.fs, path, original, 0600))
+			_, err = ExportContainerProfiles(e.ctx, e.pool, e.fs, DefaultStorageRoot, e.scheme, ContainerProfileExportOptions{})
+			require.ErrorContains(t, err, "refusing to overwrite")
+			_, err = e.fs.Stat(path)
+			require.NoError(t, err)
+		})
+	}
 }
