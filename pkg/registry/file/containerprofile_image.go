@@ -100,6 +100,10 @@ func (s *profileImageStorage) Create(ctx context.Context, key string, obj, out r
 }
 
 func validImageDigest(id string) bool {
+	return imageIDDigest(id) != ""
+}
+
+func imageIDDigest(id string) string {
 	for _, prefix := range []string{"docker-pullable://", "docker://", "containerd://", "cri-o://"} {
 		if strings.HasPrefix(id, prefix) {
 			id = strings.TrimPrefix(id, prefix)
@@ -107,12 +111,18 @@ func validImageDigest(id string) bool {
 		}
 	}
 	if strings.Contains(id, "://") {
-		return false
+		return ""
 	}
 	if strings.Contains(id, "@") {
-		_, err := name.NewDigest(id)
-		return err == nil
+		ref, err := name.NewDigest(id)
+		if err != nil {
+			return ""
+		}
+		return ref.DigestStr()
 	}
-	_, err := digest.Parse(id)
-	return err == nil
+	parsed, err := digest.Parse(id)
+	if err != nil {
+		return ""
+	}
+	return parsed.String()
 }
