@@ -113,7 +113,28 @@ entries of a list are ORed. `llm.model` applies only to requests that carry a
 model. `mcp` matches only MCP requests (JSON-RPC over streamable HTTP):
 `server` is the host the request goes to and `method` the JSON-RPC method, such
 as `tools/call`. In a JSON-RPC batch a deny matches when any call matches, and
-an allow or an exception only when every call does. A target must name at
+an allow or an exception only when every call does.
+
+`method`, `path` and `headers` match the request line and headers:
+
+| Field | Entries |
+|---|---|
+| `method` | Uppercase HTTP methods, such as `POST`. |
+| `path` | Start with `/` and hold no `?`, `#`, `%`, `\` or control characters. A trailing `/*` matches one or more segments below the prefix, not the prefix itself (`/api/*` matches `/api/v1`, not `/api`); any other `*` matches within one segment. |
+| `headers` | `name` (case-insensitive) and an optional `value` list. Without `value` the header only has to be present; `*` in a value matches any run of characters. |
+
+The gateway compares the path after removing the query, decoding it once and
+resolving `.` and `..` segments, and ignores a trailing slash. A spelling that
+servers read differently (`//`, `%2F`, `\`, `;` parameters) is read every way:
+a deny matches when any reading does, an allow or an exception only when every
+reading does. A path it cannot read (bad percent-encoding, control bytes, `%25`)
+satisfies a deny and never an allow or an exception. A deny also matches a
+method, path or header value that differs only in letter case; an allow or an
+exception needs the exact case. A header that appears more than once matches a
+deny when any value matches, an allow or an exception only when every value
+does.
+
+A target must name at
 least one predicate, and a list entry cannot be an empty string. A rule that
 should match every request names a broad predicate, such as a `destClass`. The
 reason is pruning: a client that does not validate fields strictly drops keys
@@ -136,12 +157,15 @@ example `approvedModelProviders/confine` for `network` and
 
 Two things differ from the kernel sections:
 
-- Rules have no `actor` and no `description`. `actor` and `target.method` are
-  known to the schema as forbidden fields, so the API server rejects them.
-  Pruning them would silently widen the rule. CRDs older than the `mcp` target
-  forbid `target.mcp` the same way, so a cluster on an older chart rejects a
-  policy that uses it rather than widening it; deliver `mcp` rules only to
-  clusters whose chart has this CRD.
+- Rules have no `actor` and no `description`. `actor` is known to the schema
+  as a forbidden field, so the API server rejects it. Pruning it would silently
+  widen the rule. CRDs older than the `mcp` target forbid `target.mcp` the same
+  way, so a cluster on an older chart rejects a policy that uses it rather than
+  widening it; deliver `mcp` rules only to clusters whose chart has this CRD.
+  CRDs older than `method`, `path` and `headers` forbid `target.method` but
+  prune `path` and `headers`, which turns an allow on a path into an allow on
+  the whole host: deliver rules with any of the three only to clusters whose
+  chart has this CRD.
 - The schema sets no defaults, so an object reads back exactly as it was
   written.
 

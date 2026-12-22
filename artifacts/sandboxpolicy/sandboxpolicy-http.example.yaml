@@ -42,3 +42,13 @@ spec:
         action: allow
         mode: audit
         origin: http/T1
+      - name: block-login
+        target: {method: [POST], path: ["/login"]}
+        action: deny
+        mode: enforce
+        except:
+          - target: {headers: [{name: x-ci-job, value: ["release-*"]}]}
+        origin: custom/agent-http/block-login
+      - name: allow-api-reads
+        target: {host: [api.github.com], method: [GET, HEAD], path: ["/repos/*"], headers: [{name: accept}]}
+        action: allow

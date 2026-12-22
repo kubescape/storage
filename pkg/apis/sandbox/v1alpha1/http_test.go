@@ -35,7 +35,7 @@ func TestHTTPSectionRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := policy.Spec.HTTP
-	if h == nil || len(h.Rules) != 5 {
+	if h == nil || len(h.Rules) != 7 {
 		t.Fatalf("http section not decoded: %+v", h)
 	}
 	if got := h.Rules[0].Except[0].Target.LLM.Model; !reflect.DeepEqual(got, []string{"claude-*"}) {
@@ -43,6 +43,12 @@ func TestHTTPSectionRoundTrip(t *testing.T) {
 	}
 	if got := h.Rules[3].Except[0].Target.MCP; got == nil || !reflect.DeepEqual(got.Server, []string{"mcp.example.com"}) {
 		t.Fatalf("mcp exception = %+v", got)
+	}
+	if got := h.Rules[5].Target; !reflect.DeepEqual(got.Method, []string{"POST"}) || !reflect.DeepEqual(got.Path, []string{"/login"}) {
+		t.Fatalf("method/path target = %+v", got)
+	}
+	if got := h.Rules[5].Except[0].Target.Headers; !reflect.DeepEqual(got, []HTTPHeaderTarget{{Name: "x-ci-job", Value: []string{"release-*"}}}) {
+		t.Fatalf("headers exception = %+v", got)
 	}
 	if h.Rules[2].Origin == nil || *h.Rules[2].Origin != "http/X1" {
 		t.Fatalf("origin = %v", h.Rules[2].Origin)
@@ -86,6 +92,18 @@ func TestHTTPValidation(t *testing.T) {
 			t.Fatalf("mcp target %+v rejected: %v", mcp, err)
 		}
 	}
+	for _, target := range []HTTPTarget{
+		{Method: []string{"POST", "M-SEARCH"}},
+		{Path: []string{"/", "/login", "/api/*", "/v1/*/messages"}},
+		{Headers: []HTTPHeaderTarget{{Name: "x-api-key"}, {Name: "Content-Type", Value: []string{"application/json*"}}}},
+	} {
+		s := validHTTP()
+		s.Rules[1].Target = target
+		s.Rules[0].Except = append(s.Rules[0].Except, HTTPException{Target: &target})
+		if err := ValidatePolicySpec(PolicySpec{HTTP: s}); err != nil {
+			t.Fatalf("target %+v rejected: %v", target, err)
+		}
+	}
 	for _, posture := range []HTTPUnavailable{HTTPUnavailableAllow, HTTPUnavailableDeny} {
 		s := validHTTP()
 		s.OnUnavailable = posture
@@ -123,6 +141,26 @@ func TestHTTPValidation(t *testing.T) {
 		{"exception with empty mcp", func(s *HTTPSection) {
 			s.Rules[0].Except = []HTTPException{{Target: &HTTPTarget{MCP: &HTTPMCPTarget{}}}}
 		}, "exception requires at least one target predicate"},
+		{"rule with empty headers", func(s *HTTPSection) { s.Rules[1].Target = HTTPTarget{Headers: []HTTPHeaderTarget{}} }, "rule target requires at least one predicate"},
+		{"empty method", func(s *HTTPSection) { s.Rules[1].Target.Method = []string{""} }, "target method entries must not be empty"},
+		{"lowercase method", func(s *HTTPSection) { s.Rules[1].Target.Method = []string{"post"} }, "uppercase HTTP method"},
+		{"empty path", func(s *HTTPSection) { s.Rules[1].Target.Path = []string{""} }, "target path entries must not be empty"},
+		{"relative path", func(s *HTTPSection) { s.Rules[1].Target.Path = []string{"login"} }, "must start with /"},
+		{"path with query", func(s *HTTPSection) { s.Rules[1].Target.Path = []string{"/login?x=1"} }, "must start with /"},
+		{"path with percent", func(s *HTTPSection) { s.Rules[1].Target.Path = []string{"/a%2Fb"} }, "must start with /"},
+		{"path with backslash", func(s *HTTPSection) { s.Rules[1].Target.Path = []string{"/a\\b"} }, "must start with /"},
+		{"path with control byte", func(s *HTTPSection) { s.Rules[1].Target.Path = []string{"/a\x00"} }, "must start with /"},
+		{"empty header name", func(s *HTTPSection) { s.Rules[1].Target.Headers = []HTTPHeaderTarget{{Value: []string{"x"}}} }, "must be an HTTP header name"},
+		{"pseudo-header name", func(s *HTTPSection) { s.Rules[1].Target.Headers = []HTTPHeaderTarget{{Name: ":path"}} }, "must be an HTTP header name"},
+		{"empty header value", func(s *HTTPSection) {
+			s.Rules[1].Target.Headers = []HTTPHeaderTarget{{Name: "x-a", Value: []string{""}}}
+		}, "header value entries must not be empty"},
+		{"exception with empty method list", func(s *HTTPSection) {
+			s.Rules[0].Except = []HTTPException{{Target: &HTTPTarget{Method: []string{}}}}
+		}, "exception requires at least one target predicate"},
+		{"exception with bad path", func(s *HTTPSection) {
+			s.Rules[0].Except = []HTTPException{{Target: &HTTPTarget{Path: []string{"login"}}}}
+		}, "must start with /"},
 		{"exception with empty llm", func(s *HTTPSection) {
 			s.Rules[0].Except = []HTTPException{{Target: &HTTPTarget{LLM: &HTTPLLMTarget{}}}}
 		}, "exception requires at least one target predicate"},
@@ -197,6 +235,10 @@ func TestHTTPDeepCopy(t *testing.T) {
 	c.Rules[2].Target.Host[0] = "changed"
 	c.Rules[3].Except[0].Target.MCP.Server[0] = "changed"
 	c.Rules[4].Target.MCP.Server[0] = "changed"
+	c.Rules[5].Target.Method[0] = "changed"
+	c.Rules[5].Target.Path[0] = "changed"
+	c.Rules[5].Except[0].Target.Headers[0].Value[0] = "changed"
+	c.Rules[6].Target.Headers[0].Name = "changed"
 	*c.Rules[2].Origin = "changed"
 	after, err := json.Marshal(policy.Spec.HTTP)
 	if err != nil {
