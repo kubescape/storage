@@ -144,6 +144,19 @@ stricter filter, how many entries it would leave, for example
 should narrow with those rather than page: every page it reads stays in its
 context.
 
+Every successful `list_vulnerabilities_in_manifest` response also includes
+`vulnerability_summary`, with the same fields as the Kubescape CLI's MCP server.
+Each CVE and affected package pair counts once.
+
+- `whole_total` (`counts.all`), `fixable_count` (`counts.fixable`) and
+  `severity_counts` cover all entries before filtering. Severity keys are
+  lowercase and include zero counts for the five known levels. `unknown`
+  appears only when at least one entry has an unclassified severity.
+- `filtered_total` (`total`) counts entries after applying `min_severity`,
+  `fixable_only` and `loaded_only`, before pagination.
+- `returned` counts entries on this page. It can be zero even when
+  `filtered_total` is positive.
+
 A workload's filtered report (`list_vulnerability_manifests` with `level`
 `workload`) holds only the vulnerabilities in packages loaded at runtime. For
 one, `list_vulnerabilities_in_manifest` also reads the full report of the same
