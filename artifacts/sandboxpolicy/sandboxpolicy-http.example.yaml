@@ -50,5 +50,5 @@ spec:
           - target: {headers: [{name: x-ci-job, value: ["release-*"]}]}
         origin: custom/agent-http/block-login
       - name: allow-api-reads
-        target: {host: [api.github.com], method: [GET, HEAD], path: ["/repos/*"], headers: [{name: accept}]}
+        target: {host: [api.github.com], method: [GET, HEAD], path: ["/repos/*"], headers: [{name: accept, value: ["*"]}]}
         action: allow

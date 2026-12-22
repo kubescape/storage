@@ -224,7 +224,8 @@ func identitySection() schema {
 func httpSection() schema {
 	llm := object(map[string]schema{"provider": stringList(), "region": stringList(), "account": stringList(), "model": stringList()})
 	mcp := object(map[string]schema{"server": stringList(), "method": stringList()})
-	header := object(map[string]schema{"name": patterned(sandbox.HTTPHeaderNamePattern), "value": stringList()}, "name")
+	// value is required: pruning drops a misspelled key, and a header entry left with only its name would match any value.
+	header := object(map[string]schema{"name": patterned(sandbox.HTTPHeaderNamePattern), "value": stringList()}, "name", "value")
 	target := object(map[string]schema{
 		"destClass": stringList(), "host": stringList(), "llm": llm, "mcp": mcp,
 		"method": array(patterned(sandbox.HTTPMethodPattern)), "path": array(patterned(sandbox.HTTPPathPattern)), "headers": array(header),

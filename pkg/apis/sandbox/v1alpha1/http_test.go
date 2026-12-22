@@ -95,7 +95,7 @@ func TestHTTPValidation(t *testing.T) {
 	for _, target := range []HTTPTarget{
 		{Method: []string{"POST", "M-SEARCH"}},
 		{Path: []string{"/", "/login", "/api/*", "/v1/*/messages"}},
-		{Headers: []HTTPHeaderTarget{{Name: "x-api-key"}, {Name: "Content-Type", Value: []string{"application/json*"}}}},
+		{Headers: []HTTPHeaderTarget{{Name: "x-api-key", Value: []string{"*"}}, {Name: "Content-Type", Value: []string{"application/json*"}}}},
 	} {
 		s := validHTTP()
 		s.Rules[1].Target = target
@@ -151,7 +151,10 @@ func TestHTTPValidation(t *testing.T) {
 		{"path with backslash", func(s *HTTPSection) { s.Rules[1].Target.Path = []string{"/a\\b"} }, "must start with /"},
 		{"path with control byte", func(s *HTTPSection) { s.Rules[1].Target.Path = []string{"/a\x00"} }, "must start with /"},
 		{"empty header name", func(s *HTTPSection) { s.Rules[1].Target.Headers = []HTTPHeaderTarget{{Value: []string{"x"}}} }, "must be an HTTP header name"},
-		{"pseudo-header name", func(s *HTTPSection) { s.Rules[1].Target.Headers = []HTTPHeaderTarget{{Name: ":path"}} }, "must be an HTTP header name"},
+		{"pseudo-header name", func(s *HTTPSection) {
+			s.Rules[1].Target.Headers = []HTTPHeaderTarget{{Name: ":path", Value: []string{"*"}}}
+		}, "must be an HTTP header name"},
+		{"header without value", func(s *HTTPSection) { s.Rules[1].Target.Headers = []HTTPHeaderTarget{{Name: "x-a"}} }, "requires a value list"},
 		{"empty header value", func(s *HTTPSection) {
 			s.Rules[1].Target.Headers = []HTTPHeaderTarget{{Name: "x-a", Value: []string{""}}}
 		}, "header value entries must not be empty"},

@@ -72,11 +72,12 @@ type HTTPTarget struct {
 	Headers []HTTPHeaderTarget `json:"headers,omitempty"`
 }
 
-// HTTPHeaderTarget matches a request header by name, case-insensitively. With
-// no value it matches the header's presence; '*' in a value matches any run.
+// HTTPHeaderTarget matches a request header by name, case-insensitively, and
+// value patterns, where '*' matches any run: ["*"] matches any value. Value is
+// required, so pruning a misspelled key cannot leave a name-only entry.
 type HTTPHeaderTarget struct {
 	Name  string   `json:"name"`
-	Value []string `json:"value,omitempty"`
+	Value []string `json:"value"`
 }
 
 // Patterns the admission schema enforces too.
@@ -184,6 +185,9 @@ func (t *HTTPTarget) validateEntries() error {
 	for _, h := range t.Headers {
 		if !httpHeaderNameRE.MatchString(h.Name) {
 			return fmt.Errorf("header name %q must be an HTTP header name", h.Name)
+		}
+		if len(h.Value) == 0 {
+			return fmt.Errorf("header %q requires a value list; use [\"*\"] to match any value", h.Name)
 		}
 	}
 	return nil

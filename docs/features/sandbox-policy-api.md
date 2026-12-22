@@ -121,7 +121,7 @@ an allow or an exception only when every call does.
 |---|---|
 | `method` | Uppercase HTTP methods, such as `POST`. |
 | `path` | Start with `/` and hold no `?`, `#`, `%`, `\` or control characters. A trailing `/*` matches one or more segments below the prefix, not the prefix itself (`/api/*` matches `/api/v1`, not `/api`); any other `*` matches within one segment. |
-| `headers` | `name` (case-insensitive) and an optional `value` list. Without `value` the header only has to be present; `*` in a value matches any run of characters. |
+| `headers` | `name` (case-insensitive) and a `value` list of patterns, both required; `*` matches any run of characters, so `value: ["*"]` only needs the header to be present. `value` is required so that pruning a misspelled key (`vaule`) cannot leave an entry that matches any value. |
 
 The gateway compares the path after removing the query, decoding it once and
 resolving `.` and `..` segments, and ignores a trailing slash. A spelling that
