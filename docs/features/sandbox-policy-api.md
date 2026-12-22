@@ -120,7 +120,7 @@ an allow or an exception only when every call does.
 | Field | Entries |
 |---|---|
 | `method` | Uppercase HTTP methods, such as `POST`. |
-| `path` | Start with `/` and hold no `?`, `#`, `%`, `\` or control characters. A trailing `/*` matches one or more segments below the prefix, not the prefix itself (`/api/*` matches `/api/v1`, not `/api`); any other `*` matches within one segment. |
+| `path` | Start with `/` and hold no `?`, `#`, `%`, `\` or control characters. A trailing `/*` matches one or more segments below the prefix, not the prefix itself (`/api/*` matches `/api/v1`, not `/api`, so a deny meant for both lists `["/api", "/api/*"]`); any other `*` matches within one segment. |
 | `headers` | `name` (case-insensitive) and a `value` list of patterns, both required; `*` matches any run of characters, so `value: ["*"]` only needs the header to be present. `value` is required so that pruning a misspelled key (`vaule`) cannot leave an entry that matches any value. |
 
 The gateway compares the path after removing the query, decoding it once and
