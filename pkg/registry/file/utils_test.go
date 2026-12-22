@@ -2,10 +2,13 @@ package file
 
 import (
 	"encoding/json"
+	"os"
+	"strings"
 	"testing"
 
 	helpers2 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -92,5 +95,16 @@ func Test_isHostOrNode(t *testing.T) {
 			got := isHostOrNode(tt.metadata)
 			assert.Equal(t, tt.want, got)
 		})
+	}
+}
+
+// TestGeneratedObjectsShareJSONCopy checks that the storages of the generated
+// objects return them through copyAsJSON. Each Get and GetList used to have its
+// own copy of it.
+func TestGeneratedObjectsShareJSONCopy(t *testing.T) {
+	for _, name := range []string{"configurationscansummarystorage.go", "generatednetworkpolicy.go", "vulnerabilitysummarystorage.go"} {
+		src, err := os.ReadFile(name)
+		require.NoError(t, err)
+		assert.Zero(t, strings.Count(string(src), "json.Unmarshal("), "%s unmarshals on its own, use copyAsJSON", name)
 	}
 }
