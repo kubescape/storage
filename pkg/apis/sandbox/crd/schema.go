@@ -37,6 +37,7 @@ func listMap(item schema, keys ...string) schema {
 	return s
 }
 func stringList() schema          { return array(text()) }
+func patterned(p string) schema   { s := text(); s.Pattern = p; return s }
 func nonnegative() schema         { return schema{Type: "integer", Format: "int64", Minimum: floatptr(0)} }
 func boolean() schema             { return schema{Type: "boolean"} }
 func int64ptr(v int64) *int64     { return &v }
@@ -218,15 +219,16 @@ func identitySection() schema {
 }
 
 // httpSection has no defaults: read-back compares what was sent with what is
-// stored. Predicates the section does not support yet (method, actor)
-// are kept as forbidden properties so admission rejects them; pruning them
-// would silently widen the rule.
+// stored. An actor is kept as a forbidden property so admission rejects it;
+// pruning it would silently widen the rule.
 func httpSection() schema {
 	llm := object(map[string]schema{"provider": stringList(), "region": stringList(), "account": stringList(), "model": stringList()})
 	mcp := object(map[string]schema{"server": stringList(), "method": stringList()})
+	// value is required: pruning drops a misspelled key, and a header entry left with only its name would match any value.
+	header := object(map[string]schema{"name": patterned(sandbox.HTTPHeaderNamePattern), "value": stringList()}, "name", "value")
 	target := object(map[string]schema{
 		"destClass": stringList(), "host": stringList(), "llm": llm, "mcp": mcp,
-		"method": forbidden(stringList()),
+		"method": array(patterned(sandbox.HTTPMethodPattern)), "path": array(patterned(sandbox.HTTPPathPattern)), "headers": array(header),
 	})
 	exceptionTarget := *target.DeepCopy()
 	exceptionTarget.AnyOf = predicatePresence(exceptionTarget).AnyOf
