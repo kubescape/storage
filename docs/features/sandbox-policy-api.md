@@ -164,8 +164,13 @@ Two things differ from the kernel sections:
   widening it; deliver `mcp` rules only to clusters whose chart has this CRD.
   CRDs older than `method`, `path` and `headers` forbid `target.method` but
   prune `path` and `headers`, which turns an allow on a path into an allow on
-  the whole host: deliver rules with any of the three only to clusters whose
-  chart has this CRD.
+  the whole host. node-agent (and private-node-agent) decode the spec with
+  unknown fields refused, so one built with an older storage refuses the whole
+  object: its pods are not redirected to the gateway and no section of that
+  policy is enforced (the node status says NotReady). The gateway needs the
+  evaluator that reads the three fields. Deliver rules with any of them only to
+  clusters whose chart ships all three: this CRD, a node-agent and
+  private-node-agent built with this storage, and that gateway.
 - The schema sets no defaults, so an object reads back exactly as it was
   written.
 
