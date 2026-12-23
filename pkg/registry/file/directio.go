@@ -30,15 +30,15 @@ func NewDirectIOReader(rd io.Reader) *DirectIOReader {
 func (d *DirectIOReader) Read(p []byte) (int, error) {
 	// read data from the underlying reader if the buffer is empty
 	if d.off == d.bufSize {
+		d.off = 0
 		var err error
 		d.bufSize, err = io.ReadFull(d.rd, d.buf)
 		if err != nil && (!errors.Is(err, io.ErrUnexpectedEOF) || d.bufSize == 0) {
 			return 0, err
 		}
-		d.off = 0
 	}
-	// copy data to the buffer
-	n := copy(p, d.buf[d.off:])
+	// copy data to the buffer, without the stale bytes behind a partial block
+	n := copy(p, d.buf[d.off:d.bufSize])
 	d.off += n
 	return n, nil
 }
