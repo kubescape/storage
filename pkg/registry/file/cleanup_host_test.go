@@ -25,6 +25,9 @@ func TestHostResourceCleanupDecision(t *testing.T) {
 	profile := func(id string) *metav1.ObjectMeta {
 		return &metav1.ObjectMeta{Labels: map[string]string{"kubescape.io/workload-kind": "Node", "kubescape.io/workload-namespace": "host"}, Annotations: map[string]string{"kubescape.io/wlid": "wlid://cluster-unknown/namespace-host/host-" + id}}
 	}
+	summary := func(owner string) *metav1.ObjectMeta {
+		return &metav1.ObjectMeta{Annotations: map[string]string{"kubescape.io/wlid": "wlid://cluster-unknown/" + owner, "kubescape.io/workload-container-name": "host"}}
+	}
 	for _, tc := range []struct {
 		name, kind      string
 		meta            *metav1.ObjectMeta
@@ -47,6 +50,15 @@ func TestHostResourceCleanupDecision(t *testing.T) {
 		{"legacy host", "sbomsyfts", &metav1.ObjectMeta{Labels: map[string]string{"kubescape.io/sbom-type": "host"}}, snapshot, true, false},
 		{"ordinary image", "sbomsyfts", &metav1.ObjectMeta{}, snapshot, false, false},
 		{"ordinary profile", ContainerProfileKind, &metav1.ObjectMeta{Labels: map[string]string{"kubescape.io/workload-kind": "Pod"}}, snapshot, false, false},
+		{"host summary", "vulnerabilitymanifestsummaries", summary("namespace-host/host-" + nodeName), snapshot, true, false},
+		{"machine id summary", "vulnerabilitymanifestsummaries", summary("namespace-host/host-" + machineID), snapshot, true, false},
+		{"orphan host summary", "vulnerabilitymanifestsummaries", summary("namespace-host/host-deleted"), snapshot, true, true},
+		{"summary discovery unavailable", "vulnerabilitymanifestsummaries", summary("namespace-host/host-deleted"), nil, true, false},
+		{"summary incomplete identity", "vulnerabilitymanifestsummaries", summary("namespace-host/host-" + machineID), newHostResources([]corev1.Node{{ObjectMeta: metav1.ObjectMeta{Name: nodeName}}}), true, false},
+		{"summary missing owner", "vulnerabilitymanifestsummaries", summary("namespace-host/host-"), snapshot, true, false},
+		{"summary malformed owner", "vulnerabilitymanifestsummaries", summary("namespace-host/host-foo/bar"), snapshot, true, false},
+		{"summary of a workload in a namespace called host", "vulnerabilitymanifestsummaries", summary("namespace-host/deployment-app"), snapshot, false, false},
+		{"summary without wlid", "vulnerabilitymanifestsummaries", &metav1.ObjectMeta{}, snapshot, false, false},
 		{"other kind", "applicationprofiles", profile(nodeName), snapshot, false, false},
 		{"node posture scan", "workloadconfigurationscans", posture("wlid://cluster-test/namespace-/node-" + nodeName), snapshot, true, false},
 		{"node posture summary", "workloadconfigurationscansummaries", posture("wlid://cluster-test/namespace-/node-" + nodeName), snapshot, true, false},
