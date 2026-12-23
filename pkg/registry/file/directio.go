@@ -52,7 +52,13 @@ func (d *DirectIOReader) ReadByte() (byte, error) {
 	return 0, err
 }
 
+// maxDirectIOWriteSize caps the buffer of DirectIOWriter. It must be a multiple of
+// directio.BlockSize.
+const maxDirectIOWriteSize = 1 << 20
+
 // DirectIOWriter is a writer that writes data to the underlying writer using direct I/O.
+// Each write is synchronous, so its buffer starts at one block and doubles up to
+// maxDirectIOWriteSize: a large file needs few writes, a small one no large buffer.
 type DirectIOWriter struct {
 	buf      []byte
 	fileSize int64
@@ -69,10 +75,11 @@ func NewDirectIOWriter(wr afero.File) *DirectIOWriter {
 	}
 }
 
-// Close flushes the last, partial block and cuts the file back to the bytes written:
+// Close flushes the used blocks of the buffer and cuts the file back to the bytes written:
 // fileSize already counts the bytes still in the buffer, so the file ends at fileSize.
 func (d *DirectIOWriter) Close() error {
-	_, err := d.wr.Write(d.buf)
+	used := (d.off + directio.BlockSize - 1) / directio.BlockSize * directio.BlockSize
+	_, err := d.wr.Write(d.buf[:used])
 	if err != nil {
 		return err
 	}
@@ -84,15 +91,18 @@ func (d *DirectIOWriter) Write(p []byte) (int, error) {
 	for pointer < len(p) {
 		// copy data to the buffer
 		var n int
-		if len(p)-pointer > directio.BlockSize-d.off {
+		if len(p)-pointer > len(d.buf)-d.off {
 			// too big, copy only the fitting data to the buffer
-			n = copy(d.buf[d.off:], p[pointer:pointer+directio.BlockSize-d.off])
+			n = copy(d.buf[d.off:], p[pointer:pointer+len(d.buf)-d.off])
 			// write data to the underlying writer
 			_, err := d.wr.Write(d.buf)
 			if err != nil {
 				return pointer, err
 			}
 			d.off = 0
+			if len(d.buf) < maxDirectIOWriteSize {
+				d.buf = directio.AlignedBlock(2 * len(d.buf))
+			}
 		} else {
 			n = copy(d.buf[d.off:], p[pointer:])
 			d.off += n
