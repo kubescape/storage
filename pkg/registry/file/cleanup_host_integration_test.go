@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -211,6 +212,73 @@ func TestCleanupNodePostureRecords(t *testing.T) {
 				} else {
 					assert.Error(t, err, path)
 				}
+			}
+		})
+	}
+}
+
+// hostSummaryFetcher runs deployment-app next to the nodes of hostCleanupFetcher.
+type hostSummaryFetcher struct{ hostCleanupFetcher }
+
+func (f *hostSummaryFetcher) FetchResources(ns string) (ResourceMaps, error) {
+	return runningIn(ns), nil
+}
+
+func TestCleanupHostVulnerabilitySummaries(t *testing.T) {
+	const kind = "vulnerabilitymanifestsummaries"
+	// What kubevuln writes for the summary of a scan, for a host as for a workload.
+	summary := func(wlid, workloadKind, name, namespace, container string) metav1.ObjectMeta {
+		return metav1.ObjectMeta{
+			Labels: map[string]string{
+				helpersv1.ContextMetadataKey:          helpersv1.ContextMetadataKeyFiltered,
+				helpersv1.RelatedKindMetadataKey:      workloadKind,
+				helpersv1.RelatedNameMetadataKey:      name,
+				helpersv1.RelatedNamespaceMetadataKey: namespace,
+				helpersv1.ContainerNameMetadataKey:    container,
+			},
+			Annotations: map[string]string{helpersv1.WlidMetadataKey: wlid, helpersv1.ContainerNameMetadataKey: container},
+		}
+	}
+	for _, tc := range hostCleanupScenarios() {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			pool := NewTestPool(t.TempDir())
+			t.Cleanup(func() { require.NoError(t, pool.Close()) })
+			conn, err := pool.Take(t.Context())
+			require.NoError(t, err)
+			host := summary("wlid://cluster-unknown/namespace-host/host-worker-1", "host", "worker-1", "host", "host")
+			host.Labels[helpersv1.ArtifactTypeMetadataKey] = helpersv1.HostArtifactType
+			records := map[string]struct {
+				metadata metav1.ObjectMeta
+				keep     bool
+			}{
+				"host-worker-1-host":  {host, tc.keep},
+				"deployment-app-app":  {summary("wlid://cluster-test/namespace-kubescape/deployment-app", "deployment", "app", "kubescape", "app"), true},
+				"deployment-gone-app": {summary("wlid://cluster-test/namespace-kubescape/deployment-gone", "deployment", "gone", "kubescape", "app"), false},
+			}
+			path := func(name string) string {
+				return filepath.Join(DefaultStorageRoot, softwarecomposition.GroupName, kind, "kubescape", name+GobExt)
+			}
+			for name, record := range records {
+				record.metadata.Name, record.metadata.Namespace = name, "kubescape"
+				require.NoError(t, afero.WriteFile(fs, path(name), []byte("payload"), 0644))
+				data, err := json.Marshal(record.metadata)
+				require.NoError(t, err)
+				require.NoError(t, WriteJSON(conn, payloadPathToKey(path(name)), data))
+			}
+			pool.Put(conn)
+			fetcher := &hostSummaryFetcher{hostCleanupFetcher{nodes: tc.nodes, err: tc.err}}
+			h := NewResourcesCleanupHandler(fs, DefaultStorageRoot, pool, nil, 0, "kubescape", fetcher, true)
+			require.NoError(t, h.CleanupTask(t.Context(), h.resourceToKindHandler))
+			conn, err = pool.Take(t.Context())
+			require.NoError(t, err)
+			defer pool.Put(conn)
+			for name, record := range records {
+				exists, err := afero.Exists(fs, path(name))
+				require.NoError(t, err)
+				assert.Equal(t, record.keep, exists, "payload of %s", name)
+				_, err = ReadMetadata(conn, payloadPathToKey(path(name)))
+				assert.Equal(t, record.keep, err == nil, "metadata of %s", name)
 			}
 		})
 	}

@@ -75,11 +75,15 @@ func hostResourceCleanupDecision(kind string, metadata *metav1.ObjectMeta, hosts
 			return true, !exists
 		}
 	}
-	if IsContainerProfileKind(kind) && metadata.Labels["kubescape.io/workload-kind"] == "Node" && metadata.Labels["kubescape.io/workload-namespace"] == "host" {
+	hostProfile := IsContainerProfileKind(kind) && metadata.Labels["kubescape.io/workload-kind"] == "Node" && metadata.Labels["kubescape.io/workload-namespace"] == "host"
+	// The summary of a host scan names its host only in the wlid. No pod or
+	// workload has that wlid, so deleteByWlidAndContainer would always remove it.
+	hostSummary := kind == "vulnerabilitymanifestsummaries" && strings.Contains(metadata.Annotations[helpersv1.WlidMetadataKey], "/namespace-host/host-")
+	if hostProfile || hostSummary {
 		if hosts == nil || hosts.incomplete {
 			return true, false
 		}
-		wlid := metadata.Annotations["kubescape.io/wlid"]
+		wlid := metadata.Annotations[helpersv1.WlidMetadataKey]
 		_, id, found := strings.Cut(wlid, "/namespace-host/host-")
 		if !strings.HasPrefix(wlid, "wlid://cluster-") || !found || id == "" || strings.Contains(id, "/") {
 			return true, false
