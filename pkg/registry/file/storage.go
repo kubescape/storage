@@ -1465,6 +1465,11 @@ func (s *StorageImpl) migrateObject(ctx context.Context, conn *sqlite.Conn, path
 			logger.L().Ctx(ctx).Error("Get - migration tool timed out", helpers.String("key", key))
 			return fmt.Errorf("migration tool timed out: %w", migrationCtx.Err())
 		}
+		// The caller left and the tool was killed. This says nothing about the
+		// payload, so keep it for the next read.
+		if errors.Is(migrationCtx.Err(), context.Canceled) {
+			return fmt.Errorf("migration tool canceled: %w", migrationCtx.Err())
+		}
 		logger.L().Ctx(ctx).Error("Get - migration tool failed", helpers.Error(runErr), helpers.String("stderr", stderr.String()), helpers.String("key", key))
 		// If migration tool fails, treat as corrupted and delete
 		_ = s.repairDelete(ctx, conn, key)
@@ -1522,9 +1527,10 @@ func (s *StorageImpl) tryDecodePayload(path string, objPtr runtime.Object) (bool
 var migrationBinaryPath = "/usr/bin/migration"
 
 // execMigrationTool runs the external migration binary against path and
-// returns its JSON output on success. A timeout is distinguished from any
-// other tool failure via errors.Is(err, context.DeadlineExceeded) on the
-// returned error, matching migrateObject's original error-handling shape.
+// returns its JSON output on success. A timeout and a canceled caller are
+// distinguished from any other tool failure via errors.Is(err,
+// context.DeadlineExceeded) and errors.Is(err, context.Canceled) on the
+// returned error, matching migrateObject's error-handling shape.
 func execMigrationTool(ctx context.Context, path, typeName string) ([]byte, error) {
 	migrationCtx, migrationCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer migrationCancel()
@@ -1536,6 +1542,9 @@ func execMigrationTool(ctx context.Context, path, typeName string) ([]byte, erro
 	if runErr := cmd.Run(); runErr != nil {
 		if errors.Is(migrationCtx.Err(), context.DeadlineExceeded) {
 			return nil, fmt.Errorf("migration tool timed out: %w", migrationCtx.Err())
+		}
+		if errors.Is(migrationCtx.Err(), context.Canceled) {
+			return nil, fmt.Errorf("migration tool canceled: %w", migrationCtx.Err())
 		}
 		return nil, fmt.Errorf("migration tool failed (stderr=%q): %w", stderr.String(), runErr)
 	}
@@ -1561,8 +1570,8 @@ func execMigrationTool(ctx context.Context, path, typeName string) ([]byte, erro
 // a concurrent Delete won, so this aborts without resurrecting it (neither
 // branch fires); (c) the file is present and still genuinely undecodable --
 // commit the precomputed exec outcome (save on success, delete on
-// migration-tool failure, plain error on timeout), exactly as migrateObject
-// does today.
+// migration-tool failure, plain error on timeout or cancellation), exactly
+// as migrateObject does today.
 //
 // The caller must hold the write lock for key before calling this. It is
 // guaranteed to still hold the write lock when this returns, by any path --
@@ -1628,6 +1637,11 @@ func (s *StorageImpl) migrateObjectUnlocked(ctx context.Context, conn *sqlite.Co
 		if execErr != nil {
 			if errors.Is(execErr, context.DeadlineExceeded) {
 				logger.L().Ctx(ctx).Error("Get - migration tool timed out", helpers.String("key", key))
+				return execErr
+			}
+			// The caller left and the tool was killed. This says nothing about
+			// the payload, so keep it for the next read.
+			if errors.Is(execErr, context.Canceled) {
 				return execErr
 			}
 			logger.L().Ctx(ctx).Error("Get - migration tool failed", helpers.Error(execErr), helpers.String("key", key))
