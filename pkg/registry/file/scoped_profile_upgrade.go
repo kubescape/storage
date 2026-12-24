@@ -99,7 +99,17 @@ func ReconcileScopedContainerProfileKeys(ctx context.Context, pool *sqlitemigrat
 				}); err != nil {
 					return err
 				}
-				if conn.Changes() == 0 || !c.native {
+				if conn.Changes() == 0 {
+					return nil
+				}
+				// Once the shared row moves, a sibling file looks like an orphan.
+				// Record its old scope in the same transaction so a restart before
+				// the first sweep cannot lose that evidence. Export needs it too.
+				if err := sqlitex.Execute(conn, `INSERT OR IGNORE INTO migration_state (name, state) VALUES (?, 'moved')`,
+					&sqlitex.ExecOptions{Args: []any{movedScopeMarker(c.account, c.region)}}); err != nil {
+					return err
+				}
+				if !c.native {
 					return nil
 				}
 				if err := sqlitex.Execute(conn, `UPDATE payloads SET namespace = ?, name = ?
@@ -174,8 +184,12 @@ func scopedUpgradePayload(ctx context.Context, pool *sqlitemigration.Pool, fs af
 	return &profile, nil
 }
 
+func movedScopeMarker(account, region string) string {
+	return "containerprofile/moved/" + account + "/" + region
+}
+
 // hasLegacyScopedMetadata checks the pre-upgrade address after an exact
-// lookup misses. A shared row prevents treating a file as an orphan but
+// lookup misses. A shared or moved row prevents treating a file as an orphan but
 // cannot prove that the file belongs to a live profile.
 func hasLegacyScopedMetadata(conn *sqlite.Conn, key string) (bool, error) {
 	_, scope, _ := objectRowKey(key)
@@ -186,7 +200,12 @@ func hasLegacyScopedMetadata(conn *sqlite.Conn, key string) (bool, error) {
 	legacyKey := K8sKeysToPath(prefix, group, kind, "", account, region)
 	_, err := ReadMetadata(conn, legacyKey)
 	if errors.Is(err, ErrMetadataNotFound) {
-		return false, nil
+		var moved bool
+		err := sqlitex.Execute(conn, `SELECT 1 FROM migration_state WHERE name = ?`, &sqlitex.ExecOptions{
+			Args:       []any{movedScopeMarker(account, region)},
+			ResultFunc: func(*sqlite.Stmt) error { moved = true; return nil },
+		})
+		return moved, err
 	}
 	if err != nil {
 		return false, fmt.Errorf("read legacy metadata %s: %w", legacyKey, err)

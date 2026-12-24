@@ -16,6 +16,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apiserver/pkg/storage"
+	"zombiezen.com/go/sqlite/sqlitex"
 )
 
 func TestScopedContainerProfileMetadataIdentity(t *testing.T) {
@@ -160,4 +161,47 @@ func TestScopedProfileAmbiguousFile(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+}
+
+func TestScopedProfileFirstSweepAfterLegacyMove(t *testing.T) {
+	e := newMigrationEnv(t, afero.NewMemMapFs())
+	id := armotypes.ProfileIdentifier{
+		ProfileScope: armotypes.ProfileScope{HostType: armotypes.HostTypeEcsEc2, Cluster: "demo-cluster",
+			CloudAccountIdentifier: "demo-account", Region: "demo-region"},
+		Name: "older",
+	}
+	profile := func(name string) *softwarecomposition.ContainerProfile {
+		p := e.plain(name)
+		p.Annotations = map[string]string{
+			profilelabels.ClusterMetadataKey:                id.Cluster,
+			profilelabels.CloudAccountIdentifierMetadataKey: id.CloudAccountIdentifier,
+			profilelabels.RegionMetadataKey:                 id.Region,
+		}
+		return p
+	}
+	old := BuildContainerProfileKey(id, ContainerProfileKind)
+	require.NoError(t, e.legacy.Create(e.ctx, old, profile(id.Name), nil, 0))
+	require.NoError(t, DeleteMetadata(e.fixture, old, nil))
+
+	e.startNew()
+	id.Name = "current"
+	key := BuildContainerProfileKey(id, ContainerProfileKind)
+	require.NoError(t, e.store.Create(e.ctx, key, profile(id.Name), nil, 0))
+	kind, scope, name := objectRowKey(key)
+	for _, table := range []string{"metadata", "payloads"} {
+		require.NoError(t, sqlitex.Execute(e.fixture, "UPDATE "+table+" SET namespace=?, name=? WHERE kind=? AND namespace=? AND name=?", &sqlitex.ExecOptions{
+			Args: []any{id.CloudAccountIdentifier, id.Region, kind, scope, name},
+		}))
+	}
+	require.False(t, e.migrationDone())
+	// Simulate a restart after committing the move but before the first sweep.
+	for range 2 {
+		require.NoError(t, ReconcileScopedContainerProfileKeys(e.ctx, e.pool, e.gate, e.fs, DefaultStorageRoot, e.scheme, id.HostType, false))
+	}
+	require.True(t, e.mustMigrate(ContainerProfileMigrationOptions{ScopedHostType: id.HostType}).SweepsRun)
+	require.Equal(t, name, e.mustStoreGet(key).Name)
+	_, err := e.storeGet(old)
+	require.True(t, storage.IsNotFound(err), "unverified sibling imported: %v", err)
+	e.stopNew()
+	require.Equal(t, 1, e.export(ContainerProfileExportOptions{DryRun: true}).AmbiguousFiles)
 }
