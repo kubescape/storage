@@ -973,6 +973,13 @@ func (s *StorageImpl) prepareSingleWriterPayload(key string, obj runtime.Object,
 	if err != nil {
 		return nil, "", "", fmt.Errorf("open payload file: %w", err)
 	}
+	// The caller gets no path on an error, remove the staged file here.
+	staged := false
+	defer func() {
+		if !staged {
+			_ = s.appFs.Remove(tmpPayloadPath)
+		}
+	}()
 	directIOWriter := NewDirectIOWriter(payloadFile)
 
 	stampPortZero(obj)
@@ -991,6 +998,7 @@ func (s *StorageImpl) prepareSingleWriterPayload(key string, obj runtime.Object,
 		return nil, "", "", fmt.Errorf("close payload file: %w", err)
 	}
 
+	staged = true
 	return obj, tmpPayloadPath, finalPayloadPath, nil
 }
 
