@@ -318,7 +318,7 @@ func (h *ResourcesCleanupHandler) CleanupTask(ctx context.Context, resourceToKin
 	} else {
 		hosts = newHostResources(nodes)
 		if hosts.incomplete {
-			logger.L().Warning("skipping host cleanup: node inventory has missing machine IDs")
+			logger.L().Warning("skipping host cleanup: node inventory has missing node names or machine IDs")
 		}
 	}
 	// take SQLite connection from the pool

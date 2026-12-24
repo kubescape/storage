@@ -37,10 +37,15 @@ func (f *hostCleanupFetcher) ListNamespaces(*sqlite.Conn) ([]string, error) {
 
 func hostCleanupMetadata(kind, namespace, name string) metav1.ObjectMeta {
 	metadata := metav1.ObjectMeta{Name: name, Namespace: namespace}
-	if kind == "sbomsyfts" {
+	if kind == "sbomsyfts" || kind == "vulnerabilitymanifests" || kind == "sbomsyftfiltereds" {
 		sum := sha256.Sum256([]byte("worker-1"))
 		identifier := fmt.Sprintf("worker-1-%x", sum[:16])
 		metadata.Labels = map[string]string{"kubescape.io/host": identifier, "kubescape.io/node-name": identifier}
+		if kind != "sbomsyfts" {
+			// kubevuln copies the inventory labels and adds the host scan's WLID.
+			metadata.Labels[helpersv1.ArtifactTypeMetadataKey] = helpersv1.HostArtifactType
+			metadata.Annotations = map[string]string{helpersv1.WlidMetadataKey: "wlid://cluster-test/namespace-host/host-worker-1"}
+		}
 	} else {
 		metadata.Labels = map[string]string{
 			"kubescape.io/workload-kind":          "Node",
@@ -66,6 +71,8 @@ func hostCleanupScenarios() []struct {
 	}{
 		{name: "existing NotReady node", nodes: []corev1.Node{{ObjectMeta: metav1.ObjectMeta{Name: "worker-1"}, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{MachineID: "machine-1"}, Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionFalse}}}}}, keep: true},
 		{name: "missing machine ID", nodes: []corev1.Node{{ObjectMeta: metav1.ObjectMeta{Name: "worker-2"}}}, keep: true},
+		{name: "missing node name", nodes: []corev1.Node{{Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{MachineID: "machine-2"}}}}, keep: true},
+		{name: "machine ID fallback", nodes: []corev1.Node{{ObjectMeta: metav1.ObjectMeta{Name: "worker-2"}, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{MachineID: "worker-1"}}}}, keep: true},
 		{name: "deleted node"},
 		{name: "different existing node", nodes: []corev1.Node{{ObjectMeta: metav1.ObjectMeta{Name: "worker-2"}, Status: corev1.NodeStatus{NodeInfo: corev1.NodeSystemInfo{MachineID: "machine-2"}}}}},
 		{name: "failed discovery", err: errors.New("nodes list forbidden"), keep: true},
@@ -82,7 +89,7 @@ func TestCleanupHostFileResources(t *testing.T) {
 			require.NoError(t, err)
 			paths := map[string]bool{}
 			for _, ns := range []string{"default", "kubescape"} {
-				for _, kind := range []string{"sbomsyfts", ContainerProfileKind} {
+				for _, kind := range []string{"sbomsyfts", "vulnerabilitymanifests", "sbomsyftfiltereds", ContainerProfileKind} {
 					for _, host := range []bool{true, false} {
 						name := "ordinary-stale"
 						if host {
