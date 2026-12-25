@@ -8,6 +8,7 @@ import (
 	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 // A nil snapshot means discovery failed, not that the cluster has no nodes.
@@ -16,7 +17,7 @@ type hostResources struct {
 	hashes map[string]struct{}
 	// Node names only, for records that name the Node object itself.
 	names map[string]struct{}
-	// Missing machine IDs make fallback ownership impossible to rule out.
+	// Missing node identities make ownership impossible to rule out.
 	incomplete bool
 }
 
@@ -24,7 +25,7 @@ func newHostResources(nodes []corev1.Node) *hostResources {
 	h := &hostResources{ids: make(map[string]struct{}), hashes: make(map[string]struct{}), names: make(map[string]struct{})}
 	for _, node := range nodes {
 		h.names[node.Name] = struct{}{}
-		if node.Status.NodeInfo.MachineID == "" {
+		if node.Name == "" || node.Status.NodeInfo.MachineID == "" {
 			h.incomplete = true
 		}
 		// Node-agent falls back to /etc/machine-id when NODE_NAME is absent.
@@ -33,11 +34,43 @@ func newHostResources(nodes []corev1.Node) *hostResources {
 				continue
 			}
 			h.ids[id] = struct{}{}
-			sum := sha256.Sum256([]byte(id))
-			h.hashes[hex.EncodeToString(sum[:16])] = struct{}{}
+			h.hashes[hostIDHash(id)] = struct{}{}
 		}
 	}
 	return h
+}
+
+func hostIDHash(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(sum[:16])
+}
+
+// kubevuln copies both inventory labels onto host manifests and filtered
+// SBOMs. Their readable prefix can be truncated, so check the hash against
+// the raw host ID in the scan WLID before using it to prove an orphan.
+func hostScanCleanupDecision(metadata *metav1.ObjectMeta, hosts *hostResources) (handled, remove bool) {
+	wlid := metadata.Annotations[helpersv1.WlidMetadataKey]
+	label, hasHost := metadata.Labels["kubescape.io/host"]
+	const marker = "/namespace-host/host-"
+	if !isHostOrNode(metadata) && !hasHost && !strings.Contains(wlid, marker) {
+		return false, false
+	}
+	if hosts == nil || hosts.incomplete || metadata.Labels[helpersv1.ArtifactTypeMetadataKey] != helpersv1.HostArtifactType {
+		return true, false
+	}
+	if label == "" || label != metadata.Labels["kubescape.io/node-name"] {
+		return true, false
+	}
+	rest, ok := strings.CutPrefix(wlid, "wlid://cluster-")
+	cluster, id, found := strings.Cut(rest, marker)
+	if !ok || !found || cluster == "" || strings.Contains(cluster, "/") || len(validation.IsDNS1123Subdomain(id)) != 0 {
+		return true, false
+	}
+	if _, live := hosts.ids[id]; live {
+		return true, false
+	}
+	i := strings.LastIndexByte(label, '-')
+	return true, i > 0 && label[i+1:] == hostIDHash(id)
 }
 
 // hostResourceCleanupDecision runs before pod/image cleanup rules. Unknown
@@ -45,6 +78,9 @@ func newHostResources(nodes []corev1.Node) *hostResources {
 func hostResourceCleanupDecision(kind string, metadata *metav1.ObjectMeta, hosts *hostResources) (handled, remove bool) {
 	if metadata == nil {
 		return false, false
+	}
+	if kind == "vulnerabilitymanifests" || kind == "sbomsyftfiltereds" {
+		return hostScanCleanupDecision(metadata, hosts)
 	}
 	if kind == "sbomsyfts" {
 		// Preserve the existing exemption for legacy artifacts.
