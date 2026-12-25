@@ -321,7 +321,7 @@ func httpNodeStatus() schema {
 	return object(map[string]schema{
 		"boundPods": nonnegative(), "preAttachBypass": nonnegative(), "needRestart": pods,
 		"gate": enumeration("redirecting", "failing_open", "failing_closed", "not_bound"), "nodeControllerDegraded": boolean(),
-		"bypass": httpPodBypass(), "bypassDropped": nonnegative(),
+		"bypass": httpPodBypass(), "bypassDropped": nonnegative(), "failOpenWindows": httpFailOpenWindows(),
 	}, "boundPods", "preAttachBypass", "gate", "nodeControllerDegraded")
 }
 
@@ -338,6 +338,15 @@ func httpPodBypass() schema {
 	entry.XValidations = apiextensions.ValidationRules{{Rule: "self.namesResolved <= self.names", Message: "namesResolved must be at most names"}}
 	s := listMap(entry, "namespace", "pod")
 	s.MaxItems = int64ptr(sandbox.MaxStatusBypassPods)
+	return s
+}
+
+// httpFailOpenWindows is optional so older writers stay valid. No rule ties closedAt to openedAt: a clock step must
+// not make the API server refuse the whole report.
+func httpFailOpenWindows() schema {
+	s := array(object(map[string]schema{"openedAt": timestamp(), "closedAt": timestamp()}, "openedAt"))
+	s.MinItems = nil
+	s.MaxItems = int64ptr(sandbox.MaxStatusFailOpenWindows)
 	return s
 }
 func nodeStatus() schema {

@@ -259,12 +259,14 @@ its report:
 | `nodeControllerDegraded` | The node controller's certificate health probe failed, so the node-agent keeps the last value it read. A failed Envoy or processor probe opens the gate instead and shows in `gate`. |
 | `bypass` | The bound pods with a `sandbox.kubescape.io/gateway-bypass` annotation, so an owner can see the annotation is applied. One entry per pod, sorted by `namespace` and `pod`, at most 64. Each has `entries` (valid annotation entries), `invalid` (rejected ones), `names` (name and wildcard entries), `namesResolved` (names with at least one live address, at most `names`), `destinations` (addresses written to the node's bypass map), `destinationsDropped` (addresses not written: past the per-pod cap or a failed write), `forgedAnswers` (DNS answers seen leaving the pod with its nameserver's address) and, when names are not resolved, `namesOff` with the reason (at most 128 characters). `namespace` and `pod` are DNS names. |
 | `bypassDropped` | Pods with the annotation that `bypass` leaves out. Independent of `truncated`: dropping pods here does not set it, so a change in the list alone never forces a status write. |
+| `failOpenWindows` | The node's latest health-gate windows, oldest first, at most 8. Each has `openedAt` (the gate opened, so allow pods went direct) and `closedAt` (the window's direct connections were closed). The window still open has no `closedAt`. A reader keeps each window it has not seen, so a window that opens and closes between two up-syncs is not lost. No rule ties `closedAt` to `openedAt`, so a clock step cannot make the API server refuse the report. |
 
-All fields except `needRestart`, `bypass` and `bypassDropped` are required
-when the block is present, so a zero count or `false` is written out. A report
-without the block stays valid. `bypass` and `bypassDropped` are optional and
-omitted when empty or zero, so a writer from before them stays valid; a cluster
-with the older definition prunes them.
+All fields except `needRestart`, `bypass`, `bypassDropped` and
+`failOpenWindows` are required when the block is present, so a zero count or
+`false` is written out. A report without the block stays valid. `bypass`,
+`bypassDropped` and `failOpenWindows` are optional and omitted when empty or
+zero, so a writer from before them stays valid; a cluster with the older
+definition prunes them.
 
 ### Bounded snapshots and honest truncation
 
