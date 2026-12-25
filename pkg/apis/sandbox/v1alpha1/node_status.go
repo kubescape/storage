@@ -63,8 +63,8 @@ type HTTPNodeStatus struct {
 	FailOpenWindows []HTTPFailOpenWindow `json:"failOpenWindows,omitempty"`
 }
 
-// HTTPFailOpenWindow is one time the node's health gate let allow pods go direct, from when it opened to when the
-// window's direct connections were closed. ClosedAt is nil while the window is open.
+// HTTPFailOpenWindow is one time the node's health gate let allow pods go direct, from when it opened to when it
+// redirected again. ClosedAt is nil while the window is open.
 type HTTPFailOpenWindow struct {
 	OpenedAt metav1.Time  `json:"openedAt"`
 	ClosedAt *metav1.Time `json:"closedAt,omitempty"`
