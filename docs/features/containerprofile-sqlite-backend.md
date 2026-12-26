@@ -42,7 +42,20 @@ one SQLite transaction none of those states is representable, and the compare-an
 | Cleanup | `ContainerProfileKind` is never in the generic relevancy walk's handler map (`initResourceToKindHandler`): the ContainerProfile arm — `deleteByTemplateHashOrWlid` plus, with relevancy on, the two missing-annotation handlers (`ResourcesCleanupHandler.ContainerProfileHandlers`) — runs from `ContainerProfileProcessor.cleanup()` only. Under the flag the handler carries the ObjectStore (`SetContainerProfileStore`, wired in `apiserver.go`), enumerates the namespace's **rows** and reclaims through `ObjectStore.Delete` (one gated transaction over the three tables, `Deleted` dispatched after). No CP file is read, written or removed. Flag-off keeps the file walk. |
 
 Flag off keeps the legacy store everywhere, without the backend's pragma, ownership guard,
-write gate or startup migration. The rollback-safety checks described below still apply.
+write gate or filesystem-to-SQLite import. The rollback-safety checks described below still apply.
+
+### Existing ECS and host profile keys
+
+Before either backend starts serving, cloud-mode startup checks for old ContainerProfile SQLite
+rows keyed by account and region instead of their complete profile identity. A move requires the
+configured host type, stored metadata, and the surviving filesystem or native SQLite payload to
+agree on the full scope, profile name, UID, and resource version. Existing exact destinations are
+never replaced. Native metadata and its payload move in the same transaction; legacy files keep
+their original path. The earlier filesystem-import completion marker does not skip this check.
+
+If a shared account/region row remains unresolved, the first SQLite import skips files without
+an exact row under that account and region. Files with neither row remain eligible for import.
+Startup cannot recover overwritten content. Kubernetes-mode configurations are unchanged.
 
 ## Data migration (`file.MigrateContainerProfiles`)
 
@@ -132,6 +145,19 @@ reconcile sweeps them (§8.2 step 2b, `orphan_payload`, above).
 
 ## Rollback: `cpexport`, then downgrade (§8.4)
 
+**ECS and host deployments must use a target binary that understands scoped metadata keys.**
+Stop the downgrade if the target looks up profiles by account and region alone. That layout
+cannot represent multiple profiles sharing an account and region. Neither `cpexport` nor prefix
+reversal converts these keys. A pre-fix binary can return NotFound for metadata even when it
+can read the exported file. Use the current binary with the SQLite backend disabled if needed.
+
+When only the shared row remains, a decodable file could belong to a deleted profile.
+With the server stopped, `cpexport` renames it in the same directory to
+`<hash>.g.ambiguous` and logs both paths. This preserves the bytes for manual inspection
+outside the serving path. Dry runs only report the proposed moves. If a destination already
+exists, export fails without overwriting it. Inspect the files and verify ownership before
+attempting recovery.
+
 The read-time fallback above only helps the same-binary flag-off case. An **older storage
 binary** — a real image downgrade — opens the migrated database without error, but it reads only
 the metadata row and the `.g` file: every key the ObjectStore created since the flip has **no
@@ -213,6 +239,6 @@ batch waits its turn behind another gate holder. `sqliteobject_cleanup_test.go` 
 wiring. The X-A frozen gate (Lane 0) is not on this branch's base; INV-3 is asserted as parity
 between the backends.
 
-Qualified-resource prefixes migrate before backend conversion. For older-image
+Qualified-resource prefixes migrate before backend conversion. For compatible image
 downgrades, export first and then reverse the prefixes as described in
 [qualified-resource migration](qualified-resource-migration.md).

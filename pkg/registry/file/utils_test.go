@@ -2,14 +2,20 @@ package file
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
-	"strings"
+	"path/filepath"
 	"testing"
 
+	"github.com/kubescape/go-logger"
 	helpers2 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
+	"github.com/kubescape/storage/pkg/apis/softwarecomposition"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apiserver/pkg/storage"
 )
 
 func Test_wlidWithoutClusterName(t *testing.T) {
@@ -98,13 +104,120 @@ func Test_isHostOrNode(t *testing.T) {
 	}
 }
 
-// TestGeneratedObjectsShareJSONCopy checks that the storages of the generated
-// objects return them through copyAsJSON. Each Get and GetList used to have its
-// own copy of it.
-func TestGeneratedObjectsShareJSONCopy(t *testing.T) {
-	for _, name := range []string{"configurationscansummarystorage.go", "generatednetworkpolicy.go", "vulnerabilitysummarystorage.go"} {
-		src, err := os.ReadFile(name)
-		require.NoError(t, err)
-		assert.Zero(t, strings.Count(string(src), "json.Unmarshal("), "%s unmarshals on its own, use copyAsJSON", name)
+var errDecode = errors.New("cannot decode")
+
+// undecodableObject is a destination that JSON cannot be decoded into.
+type undecodableObject struct {
+	softwarecomposition.ConfigurationScanSummary
+}
+
+func (*undecodableObject) UnmarshalJSON([]byte) error { return errDecode }
+
+// TestGeneratedObjectsJSONConversion checks that the storages of the generated
+// objects fill the object of the caller, and that they return and log a failed
+// conversion.
+func TestGeneratedObjectsJSONConversion(t *testing.T) {
+	const prefix = "/spdx.softwarecomposition.kubescape.io/"
+	realStorage, networkPolicies, pool := newGNPTestStorage(t)
+	t.Cleanup(func() { _ = pool.Close() })
+	for key, obj := range map[string]runtime.Object{
+		"workloadconfigurationscansummaries/kubescape/nginx": &softwarecomposition.WorkloadConfigurationScanSummary{ObjectMeta: metav1.ObjectMeta{Name: "nginx", Namespace: "kubescape"}},
+		"vulnerabilitymanifestsummaries/kubescape/nginx":     &softwarecomposition.VulnerabilityManifestSummary{ObjectMeta: metav1.ObjectMeta{Name: "nginx", Namespace: "kubescape"}},
+		"containerprofiles/kubescape/nginx":                  makeContainerProfile("Deployment", "nginx", "nginx", "nginx", "10.0.0.1", 80),
+	} {
+		require.NoError(t, realStorage.Create(t.Context(), prefix+key, obj, nil, 0))
 	}
+
+	tests := []struct {
+		kind    string
+		storage storage.Interface
+		getKey  string
+		listKey string
+		object  runtime.Object
+		list    runtime.Object
+		want    string // name of the generated object
+	}{
+		{
+			kind:    "ConfigurationScanSummary",
+			storage: NewConfigurationScanSummaryStorage(realStorage),
+			getKey:  prefix + "configurationscansummaries/kubescape",
+			listKey: prefix + "configurationscansummaries",
+			object:  &softwarecomposition.ConfigurationScanSummary{},
+			list:    &softwarecomposition.ConfigurationScanSummaryList{},
+			want:    "kubescape",
+		},
+		{
+			kind:    "VulnerabilitySummary",
+			storage: NewVulnerabilitySummaryStorage(realStorage),
+			getKey:  prefix + "vulnerabilitysummaries/kubescape",
+			listKey: prefix + "vulnerabilitysummaries",
+			object:  &softwarecomposition.VulnerabilitySummary{},
+			list:    &softwarecomposition.VulnerabilitySummaryList{},
+			want:    "kubescape",
+		},
+		{
+			kind:    "GeneratedNetworkPolicy",
+			storage: networkPolicies,
+			getKey:  prefix + "generatednetworkpolicies/kubescape/deployment-nginx",
+			listKey: prefix + "generatednetworkpolicies/kubescape",
+			object:  &softwarecomposition.GeneratedNetworkPolicy{},
+			list:    &softwarecomposition.GeneratedNetworkPolicyList{},
+			want:    "deployment-nginx",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.kind, func(t *testing.T) {
+			require.NoError(t, tt.storage.Get(t.Context(), tt.getKey, storage.GetOptions{}, tt.object))
+			object, err := meta.Accessor(tt.object)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, object.GetName())
+			assert.Equal(t, StorageV1Beta1ApiVersion, tt.object.GetObjectKind().GroupVersionKind().GroupVersion().String())
+
+			require.NoError(t, tt.storage.GetList(t.Context(), tt.listKey, storage.ListOptions{}, tt.list))
+			items, err := meta.ExtractList(tt.list)
+			require.NoError(t, err)
+			require.Len(t, items, 1)
+			object, err = meta.Accessor(items[0])
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, object.GetName())
+			assert.Equal(t, StorageV1Beta1ApiVersion, tt.list.GetObjectKind().GroupVersionKind().GroupVersion().String())
+
+			logged := captureLog(t, func() {
+				assert.ErrorIs(t, tt.storage.Get(t.Context(), tt.getKey, storage.GetOptions{}, &undecodableObject{}), errDecode)
+			})
+			assert.Contains(t, logged, "json unmarshal failed")
+			assert.Contains(t, logged, tt.getKey)
+
+			logged = captureLog(t, func() {
+				assert.ErrorIs(t, tt.storage.GetList(t.Context(), tt.listKey, storage.ListOptions{}, &undecodableObject{}), errDecode)
+			})
+			assert.Contains(t, logged, "json unmarshal failed")
+			assert.Contains(t, logged, tt.listKey)
+		})
+	}
+}
+
+func TestCopyAsJSON_MarshalError(t *testing.T) {
+	dst := &softwarecomposition.ConfigurationScanSummary{}
+	logged := captureLog(t, func() {
+		assert.Error(t, copyAsJSON(t.Context(), "the-key", make(chan int), dst))
+	})
+	assert.Contains(t, logged, "json marshal failed")
+	assert.Contains(t, logged, "the-key")
+	assert.Equal(t, &softwarecomposition.ConfigurationScanSummary{}, dst)
+}
+
+// captureLog returns what run writes to the log.
+func captureLog(t *testing.T, run func()) string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "log"))
+	require.NoError(t, err)
+	defer func() { _ = file.Close() }()
+	previous := logger.L().GetWriter()
+	logger.L().SetWriter(file)
+	defer logger.L().SetWriter(previous)
+	run()
+	content, err := os.ReadFile(file.Name())
+	require.NoError(t, err)
+	return string(content)
 }

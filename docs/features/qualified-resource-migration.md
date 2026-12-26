@@ -78,6 +78,10 @@ Do not serve data between per-resource moves.
 
 ## Offline downgrade
 
+**For ECS and host profiles, stop if the target image lacks scoped metadata keys.**
+Exporting files and reversing prefixes leave the full scope and profile name in SQLite.
+Images that look up metadata by account and region alone cannot read those rows.
+
 1. Stop/scale storage to zero and take a fresh consistent PVC/database backup.
 2. If downgrading from the SQLite-native ContainerProfile backend to a file-only
    binary, run the **new image's** `cpexport -root=/data -dry-run` and then
