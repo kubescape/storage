@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -29,6 +30,8 @@ const (
 	MaxStatusBypassPods = 64
 	// MaxBypassNamesOffLength bounds HTTPPodBypass.NamesOff.
 	MaxBypassNamesOffLength = 128
+	// MaxStatusFailOpenWindows bounds HTTPNodeStatus.FailOpenWindows.
+	MaxStatusFailOpenWindows = 8
 )
 
 // HTTPGate is the effect of the node's gateway health gate on the pods a
@@ -56,6 +59,15 @@ type HTTPNodeStatus struct {
 	Bypass []HTTPPodBypass `json:"bypass,omitempty"`
 	// BypassDropped counts the pods with a bypass annotation that Bypass leaves out; it does not set NodeStatus.Truncated.
 	BypassDropped int64 `json:"bypassDropped,omitempty"`
+	// FailOpenWindows are the node's latest gate windows, at most MaxStatusFailOpenWindows, oldest first. Older writers omit it.
+	FailOpenWindows []HTTPFailOpenWindow `json:"failOpenWindows,omitempty"`
+}
+
+// HTTPFailOpenWindow is one time the node's health gate let allow pods go direct, from when it opened to when it
+// redirected again. ClosedAt is nil while the window is open.
+type HTTPFailOpenWindow struct {
+	OpenedAt metav1.Time  `json:"openedAt"`
+	ClosedAt *metav1.Time `json:"closedAt,omitempty"`
 }
 
 // HTTPPodBypass is one bound pod's bypass annotation as applied on the node.
