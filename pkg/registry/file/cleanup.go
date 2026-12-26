@@ -291,12 +291,15 @@ func (h *ResourcesCleanupHandler) RunCleanupTask(ctx context.Context) {
 		err := h.CleanupTask(ctx, h.resourceToKindHandler)
 		if err != nil {
 			logger.L().Error("cleanup task error", helpers.Error(err))
-			time.Sleep(h.interval)
-			continue
 		}
 
+		// a zero interval means one run, whether it succeeded or not
 		if h.interval == 0 {
 			break
+		}
+		if err != nil {
+			time.Sleep(h.interval)
+			continue
 		}
 
 		logger.L().Info("finished cleanup task. sleeping...")
