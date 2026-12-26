@@ -285,3 +285,51 @@ func TestIsUserManaged(t *testing.T) {
 		})
 	}
 }
+
+func TestCleanupTaskMatchesImageDigestsAcrossReferenceFormats(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	otherDigest := "sha256:" + strings.Repeat("b", 64)
+	const repo = "docker.io/library/app@"
+
+	for _, tc := range []struct {
+		name      string
+		runningID string
+		storedID  string
+		keep      bool
+	}{
+		{"bare running digest", digest, repo + digest, true},
+		{"qualified running digest", repo + digest, digest, true},
+		{"CRI-prefixed running digest", "containerd://" + digest, repo + digest, true},
+		{"different digest", digest, repo + otherDigest, false},
+		{"exact legacy ID", "app:latest", "app:latest", true},
+		{"different invalid IDs", "sha256:abc", repo + "sha256:abc", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			running := runningIn("apps")
+			running.RunningContainerImageIds = mapset.NewSet(tc.runningID)
+			fetcher := &namespaceFetcher{
+				namespaces: []string{"kubescape"},
+				running:    map[string]ResourceMaps{"apps": running},
+			}
+			annotations := map[string]string{helpersv1.ImageIDMetadataKey: tc.storedID}
+			staleInstance := map[string]string{
+				helpersv1.ImageIDMetadataKey:    tc.storedID,
+				helpersv1.InstanceIDMetadataKey: "instance-gone",
+			}
+			records := []cleanupRecord{
+				{kind: "sbomsyfts", ns: "kubescape", name: "app", annotations: annotations, stale: !tc.keep},
+				{kind: "vulnerabilitymanifests", ns: "kubescape", name: "app", annotations: annotations, stale: !tc.keep},
+				{kind: "vulnerabilitymanifests", ns: "kubescape", name: "app-stale-instance", annotations: staleInstance, stale: true},
+			}
+			h, fs, pool := newNamespaceCleanup(t, fetcher, records)
+
+			require.NoError(t, h.CleanupTask(t.Context(), h.resourceToKindHandler))
+
+			remaining := remainingRecords(t, fs, pool, records)
+			for _, record := range records {
+				key := record.ns + "/" + record.kind + "/" + record.name
+				assert.Equal(t, !record.stale, remaining[key], key)
+			}
+		})
+	}
+}
