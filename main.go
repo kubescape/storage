@@ -194,9 +194,12 @@ func migratePersistentStorage(ctx context.Context, pool *sqlitemigration.Pool, g
 	if report.Resources > 0 {
 		logger.L().Info("qualified resource prefix migration finished", helpers.Int("resources", report.Resources), helpers.Interface("details", report.Details))
 	}
+	if err := file.ReconcileScopedContainerProfileKeys(ctx, pool, gate, fs, root, apiserver.Scheme, cfg.HostType, cfg.ContainerProfileMigrationDryRun); err != nil {
+		return err
+	}
 	if cfg.ContainerProfileSqliteBackend || cfg.ContainerProfileMigrationDryRun {
 		backend, err := file.MigrateContainerProfiles(ctx, pool, gate, fs, root, apiserver.Scheme,
-			file.ContainerProfileMigrationOptions{DryRun: cfg.ContainerProfileMigrationDryRun})
+			file.ContainerProfileMigrationOptions{DryRun: cfg.ContainerProfileMigrationDryRun, ScopedHostType: cfg.HostType})
 		if err != nil {
 			return err
 		}

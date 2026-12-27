@@ -1227,6 +1227,86 @@ func TestStorageImpl_MigrateObjectUnlocked_ConcurrentDeleteNotResurrected(t *tes
 	assert.True(t, storage.IsNotFound(freshErr), "object must remain deleted, got err=%v obj=%+v", freshErr, fresh)
 }
 
+// TestStorageImpl_Migration_CanceledRequestKeepsObject: a client that goes away
+// while the migration tool runs kills the tool. The payload is still intact, so
+// it must not be deleted as corrupted, and the next read must migrate it.
+func TestStorageImpl_Migration_CanceledRequestKeepsObject(t *testing.T) {
+	const key = "/spdx.softwarecomposition.kubescape.io/sbomsyfts/kubescape/toto"
+	tests := []struct {
+		name string
+		call func(ctx context.Context, s *StorageImpl) error
+	}{
+		{name: "get", call: func(ctx context.Context, s *StorageImpl) error {
+			return s.Get(ctx, key, storage.GetOptions{}, &v1beta1.SBOMSyft{})
+		}},
+		{name: "update", call: func(ctx context.Context, s *StorageImpl) error {
+			return s.GuaranteedUpdate(ctx, key, &v1beta1.SBOMSyft{}, false, nil,
+				func(input runtime.Object, _ storage.ResponseMeta) (runtime.Object, *uint64, error) {
+					return input, nil, nil
+				}, nil)
+		}},
+		{name: "caller holds the write lock", call: func(ctx context.Context, s *StorageImpl) error {
+			conn, err := s.pool.Take(context.Background())
+			if err != nil {
+				return err
+			}
+			defer s.pool.Put(conn)
+			if err := s.locks.Lock(context.Background(), key); err != nil {
+				return err
+			}
+			defer s.locks.Unlock(key)
+			return s.get(ctx, conn, key, storage.GetOptions{}, &v1beta1.SBOMSyft{}, hasWriteLock)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Restores migrationBinaryPath at the end of the test.
+			installFakeMigrationTool(t)
+			workingTool := migrationBinaryPath
+
+			// A tool that reports its start and then runs until it is killed.
+			slowTool := filepath.Join(t.TempDir(), "slow-migration.sh")
+			started := slowTool + ".started"
+			require.NoError(t, os.WriteFile(slowTool, []byte("#!/bin/sh\n: > \"$0.started\"\nexec sleep 25\n"), 0755))
+			migrationBinaryPath = slowTool
+
+			fs := afero.NewMemMapFs()
+			pool := NewTestPool(t.TempDir())
+			require.NotNil(t, pool)
+			defer func() { _ = pool.Close() }()
+			sch := scheme.Scheme
+			require.NoError(t, softwarecomposition.AddToScheme(sch))
+			s := NewStorageImpl(fs, DefaultStorageRoot, pool, nil, sch).(*StorageImpl)
+
+			payloadPath := getStoredPayloadFilepath(DefaultStorageRoot, key)
+			require.NoError(t, afero.WriteFile(fs, payloadPath, gobPayloadNeedingMigration(t), 0644))
+			outFile := filepath.Join(t.TempDir(), "migrated.json")
+			require.NoError(t, os.WriteFile(outFile, []byte(`{"metadata":{"name":"toto"}}`), 0644))
+			t.Setenv("MIGRATION_FAKE_OUTPUT_FILE", outFile)
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			errCh := make(chan error, 1)
+			go func() { errCh <- tt.call(ctx, s) }()
+			require.Eventually(t, func() bool {
+				_, err := os.Stat(started)
+				return err == nil
+			}, 20*time.Second, 5*time.Millisecond, "the migration tool did not start")
+			cancel()
+			assert.ErrorIs(t, <-errCh, context.Canceled)
+
+			exists, err := afero.Exists(fs, payloadPath)
+			require.NoError(t, err)
+			require.True(t, exists, "a canceled request must not delete the payload")
+
+			migrationBinaryPath = workingTool
+			out := &v1beta1.SBOMSyft{}
+			require.NoError(t, s.Get(context.Background(), key, storage.GetOptions{}, out))
+			assert.Equal(t, "toto", out.Name)
+		})
+	}
+}
+
 // TestSetPoolTimeout verifies the config-driven setter mirrors NewPool's fallback
 // convention: a positive duration is applied verbatim, and a non-positive one resets
 // poolTimeout to DefaultPoolTimeout rather than being applied literally.

@@ -494,3 +494,218 @@ func TestIsCompletedFull(t *testing.T) {
 		})
 	}
 }
+
+func TestContainerProfile_SetCompletedStatus(t *testing.T) {
+	tests := []struct {
+		name           string
+		initial        map[string]string
+		tsCompletion   string
+		wantReturn     bool
+		wantStatus     string
+		wantCompletion string
+	}{
+		{
+			name: "completed/full is untouched even when ts is partial",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Completed,
+				helpers.CompletionMetadataKey: helpers.Full,
+			},
+			tsCompletion:   helpers.Partial,
+			wantReturn:     true,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Full,
+		},
+		{
+			name: "completed/full stays completed/full when ts is full",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Completed,
+				helpers.CompletionMetadataKey: helpers.Full,
+			},
+			tsCompletion:   helpers.Full,
+			wantReturn:     true,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Full,
+		},
+		{
+			name: "learning/partial transitions to completed/full",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Learning,
+				helpers.CompletionMetadataKey: helpers.Partial,
+			},
+			tsCompletion:   helpers.Full,
+			wantReturn:     true,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Full,
+		},
+		{
+			name: "learning/partial transitions to completed/partial",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Learning,
+				helpers.CompletionMetadataKey: helpers.Partial,
+			},
+			tsCompletion:   helpers.Partial,
+			wantReturn:     false,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Partial,
+		},
+		{
+			name: "learning/full uses ts completion when completing",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Learning,
+				helpers.CompletionMetadataKey: helpers.Full,
+			},
+			tsCompletion:   helpers.Partial,
+			wantReturn:     false,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Partial,
+		},
+		{
+			name: "completed/partial upgrades to completed/full",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Completed,
+				helpers.CompletionMetadataKey: helpers.Partial,
+			},
+			tsCompletion:   helpers.Full,
+			wantReturn:     true,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Full,
+		},
+		{
+			name: "completed/partial stays completed/partial",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Completed,
+				helpers.CompletionMetadataKey: helpers.Partial,
+			},
+			tsCompletion:   helpers.Partial,
+			wantReturn:     false,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Partial,
+		},
+		{
+			name:           "empty annotations become completed/full",
+			initial:        map[string]string{},
+			tsCompletion:   helpers.Full,
+			wantReturn:     true,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Full,
+		},
+		{
+			name:           "empty annotations become completed/partial",
+			initial:        map[string]string{},
+			tsCompletion:   helpers.Partial,
+			wantReturn:     false,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Partial,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &ContainerProfile{
+				ObjectMeta: v1.ObjectMeta{
+					Annotations: map[string]string{},
+				},
+			}
+			for k, v := range tt.initial {
+				p.Annotations[k] = v
+			}
+
+			got := p.SetCompletedStatus(TimeSeriesContainers{Completion: tt.tsCompletion})
+			assert.Equal(t, tt.wantReturn, got)
+			assert.Equal(t, tt.wantStatus, p.Annotations[helpers.StatusMetadataKey])
+			assert.Equal(t, tt.wantCompletion, p.Annotations[helpers.CompletionMetadataKey])
+		})
+	}
+}
+
+func TestContainerProfile_SetLearningStatus(t *testing.T) {
+	tests := []struct {
+		name           string
+		initial        map[string]string
+		tsCompletion   string
+		wantStatus     string
+		wantCompletion string
+	}{
+		{
+			name: "completed/full is never reverted to learning",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Completed,
+				helpers.CompletionMetadataKey: helpers.Full,
+			},
+			tsCompletion:   helpers.Partial,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Full,
+		},
+		{
+			name: "completed/partial is never reverted to learning",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Completed,
+				helpers.CompletionMetadataKey: helpers.Partial,
+			},
+			tsCompletion:   helpers.Full,
+			wantStatus:     helpers.Completed,
+			wantCompletion: helpers.Partial,
+		},
+		{
+			name: "learning/full is never downgraded to partial",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Learning,
+				helpers.CompletionMetadataKey: helpers.Full,
+			},
+			tsCompletion:   helpers.Partial,
+			wantStatus:     helpers.Learning,
+			wantCompletion: helpers.Full,
+		},
+		{
+			name: "learning/partial upgrades to learning/full",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Learning,
+				helpers.CompletionMetadataKey: helpers.Partial,
+			},
+			tsCompletion:   helpers.Full,
+			wantStatus:     helpers.Learning,
+			wantCompletion: helpers.Full,
+		},
+		{
+			name: "learning/partial stays learning/partial",
+			initial: map[string]string{
+				helpers.StatusMetadataKey:     helpers.Learning,
+				helpers.CompletionMetadataKey: helpers.Partial,
+			},
+			tsCompletion:   helpers.Partial,
+			wantStatus:     helpers.Learning,
+			wantCompletion: helpers.Partial,
+		},
+		{
+			name:           "empty annotations become learning/partial",
+			initial:        map[string]string{},
+			tsCompletion:   helpers.Partial,
+			wantStatus:     helpers.Learning,
+			wantCompletion: helpers.Partial,
+		},
+		{
+			name:           "empty annotations become learning/full",
+			initial:        map[string]string{},
+			tsCompletion:   helpers.Full,
+			wantStatus:     helpers.Learning,
+			wantCompletion: helpers.Full,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &ContainerProfile{
+				ObjectMeta: v1.ObjectMeta{
+					Annotations: map[string]string{},
+				},
+			}
+			for k, v := range tt.initial {
+				p.Annotations[k] = v
+			}
+
+			p.SetLearningStatus(TimeSeriesContainers{Completion: tt.tsCompletion})
+			assert.Equal(t, tt.wantStatus, p.Annotations[helpers.StatusMetadataKey])
+			assert.Equal(t, tt.wantCompletion, p.Annotations[helpers.CompletionMetadataKey])
+		})
+	}
+}

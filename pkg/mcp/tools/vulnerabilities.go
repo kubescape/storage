@@ -526,9 +526,9 @@ type vulnerabilityListResponse struct {
 	Returned      int    `json:"returned"`
 	Truncated     bool   `json:"truncated"`
 	NextOffset    *int   `json:"next_offset,omitempty"`
-	// Counts covers every entry of the manifest, before min_severity and
-	// fixable_only, so one call shows the whole picture.
-	Counts vulnerabilityCounts `json:"counts"`
+	// Counts covers every deduplicated entry before any filters, including loaded_only.
+	Counts  vulnerabilityCounts  `json:"counts"`
+	Summary vulnerabilitySummary `json:"vulnerability_summary"`
 	// NarrowWith is set when the answer is truncated: for each filter that
 	// would cut the current result, how many entries it would leave. Narrowing
 	// keeps an agent's context small; paging through every entry does not.
@@ -552,6 +552,25 @@ type vulnerabilityCounts struct {
 	Loaded *int `json:"loaded,omitempty"`
 	// BySeverity has only the severities present in the manifest.
 	BySeverity map[string]severityCount `json:"by_severity"`
+}
+
+// vulnerabilitySummary matches the Kubescape MCP server's image scan summary.
+// Severity and fixability describe the whole result, even on an empty page.
+type vulnerabilitySummary struct {
+	WholeTotal     int                         `json:"whole_total"`
+	FilteredTotal  int                         `json:"filtered_total"`
+	Returned       int                         `json:"returned"`
+	SeverityCounts vulnerabilitySeverityCounts `json:"severity_counts"`
+	FixableCount   int                         `json:"fixable_count"`
+}
+
+type vulnerabilitySeverityCounts struct {
+	Critical   int `json:"critical"`
+	High       int `json:"high"`
+	Medium     int `json:"medium"`
+	Low        int `json:"low"`
+	Negligible int `json:"negligible"`
+	Unknown    int `json:"unknown,omitempty"`
 }
 
 type vulnerabilityNarrowing struct {
@@ -794,6 +813,20 @@ func listVulnerabilities(matches []v1beta1.Match, opts vulnerabilityListOptions,
 		}
 	}
 	resp.Returned = len(resp.Vulnerabilities)
+	resp.Summary = vulnerabilitySummary{
+		WholeTotal:    counts.All,
+		FilteredTotal: resp.Total,
+		Returned:      resp.Returned,
+		FixableCount:  counts.Fixable,
+		SeverityCounts: vulnerabilitySeverityCounts{
+			Critical:   counts.BySeverity[severityCritical.String()].All,
+			High:       counts.BySeverity[severityHigh.String()].All,
+			Medium:     counts.BySeverity[severityMedium.String()].All,
+			Low:        counts.BySeverity[severityLow.String()].All,
+			Negligible: counts.BySeverity[severityNegligible.String()].All,
+			Unknown:    counts.BySeverity[severityUnknown.String()].All,
+		},
+	}
 	if resp.Truncated {
 		resp.NarrowWith = narrowVulnerabilities(len(entries), opts, rt != nil, func(minSeverity severity, fixableOnly, loadedOnly bool) int {
 			n := 0

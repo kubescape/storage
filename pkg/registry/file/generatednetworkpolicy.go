@@ -2,7 +2,6 @@ package file
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -225,18 +224,7 @@ func (s *GeneratedNetworkPolicyStorage) Get(ctx context.Context, key string, opt
 		return fmt.Errorf("error generating network policy: %w", err)
 	}
 
-	data, err := json.Marshal(generatedNetworkPolicy)
-	if err != nil {
-		logger.L().Ctx(ctx).Error("json marshal failed", helpers.Error(err), helpers.String("key", key))
-		return err
-	}
-
-	if err = json.Unmarshal(data, objPtr); err != nil {
-		logger.L().Ctx(ctx).Error("json unmarshal failed", helpers.Error(err), helpers.String("key", key))
-		return err
-	}
-
-	return nil
+	return copyAsJSON(ctx, key, generatedNetworkPolicy, objPtr)
 }
 
 // GetList generates and returns one workload-level GeneratedNetworkPolicy per
@@ -317,14 +305,7 @@ func (s *GeneratedNetworkPolicyStorage) GetList(ctx context.Context, key string,
 		generatedNetworkPolicyList.Items = append(generatedNetworkPolicyList.Items, generatedNetworkPolicy)
 	}
 
-	data, err := json.Marshal(generatedNetworkPolicyList)
-	if err != nil {
-		logger.L().Ctx(ctx).Error("json marshal failed", helpers.Error(err), helpers.String("key", key))
-		return err
-	}
-
-	if err = json.Unmarshal(data, listObj); err != nil {
-		logger.L().Ctx(ctx).Error("json unmarshal failed", helpers.Error(err), helpers.String("key", key))
+	if err := copyAsJSON(ctx, key, generatedNetworkPolicyList, listObj); err != nil {
 		return err
 	}
 

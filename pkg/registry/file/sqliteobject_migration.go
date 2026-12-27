@@ -33,6 +33,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/armosec/armoapi-go/armotypes"
 	"github.com/kubescape/go-logger"
 	"github.com/kubescape/go-logger/helpers"
 	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
@@ -91,6 +92,9 @@ const (
 
 // ContainerProfileMigrationOptions tunes MigrateContainerProfiles.
 type ContainerProfileMigrationOptions struct {
+	// ScopedHostType keeps unresolved scoped legacy rows out of Kubernetes-style orphan deletion.
+	ScopedHostType armotypes.HostType
+
 	// BatchSize is the number of objects per transaction; non-positive =
 	// DefaultMigrationBatchSize.
 	BatchSize int
@@ -335,6 +339,9 @@ func (m *containerProfileMigrator) prepareCandidate(ctx context.Context, c *migr
 		logger.L().Warning("containerprofile migration: metadata row is not JSON; skipped", helpers.Error(err), helpers.String("key", key))
 		return nil
 	}
+	if scopedUpgradeKey(m.opts.ScopedHostType, c.namespace, c.name, &row.ObjectMeta) != "" {
+		return nil // the scoped startup reconciliation could not prove ownership
+	}
 	rowRV := parseRV(row.ResourceVersion)
 	obj, found, err := m.decodeLegacyFile(ctx, key)
 	if err != nil {
@@ -436,7 +443,7 @@ func (m *containerProfileMigrator) rewriteActions(key string, obj *softwarecompo
 		logger.L().Warning("containerprofile migration: encode payload failed; skipped", helpers.Error(err), helpers.String("key", key))
 		return nil
 	}
-	_, _, kind, _, namespace, name := K8sPathToKeys(key)
+	kind, namespace, name := objectRowKey(key)
 	actions := []migrationAction{{
 		name: "update-metadata",
 		exec: func(conn *sqlite.Conn) error {
@@ -487,7 +494,7 @@ func execInsertPayload(conn *sqlite.Conn, key, kind, namespace, name string, bod
 }
 
 func (m *containerProfileMigrator) deleteRowAction(key string) migrationAction {
-	_, _, kind, _, namespace, name := K8sPathToKeys(key)
+	kind, namespace, name := objectRowKey(key)
 	return migrationAction{
 		name: "delete-metadata",
 		exec: func(conn *sqlite.Conn) error {
@@ -605,7 +612,7 @@ func (m *containerProfileMigrator) reconcileOrphanPayloads(ctx context.Context) 
 		for _, key := range keys {
 			m.report.add(MigrationShapeOrphanPayload, "")
 			logger.L().Warning("containerprofile migration: payloads row without a metadata row (a legacy delete after a rollback); deleted", helpers.String("key", key))
-			_, _, kind, _, namespace, name := K8sPathToKeys(key)
+			kind, namespace, name := objectRowKey(key)
 			actions = append(actions, migrationAction{
 				name: "delete-payload",
 				exec: func(conn *sqlite.Conn) error {
@@ -715,6 +722,14 @@ func (m *containerProfileMigrator) sweepFiles(ctx context.Context) (int, error) 
 		} else if !errors.Is(rerr, ErrMetadataNotFound) {
 			return fmt.Errorf("read metadata %s: %w", key, rerr)
 		}
+		// Respect startup reconciliation even on the first import, when
+		// an ambiguous legacy file would otherwise become an exact row.
+		if shared, err := hasLegacyScopedMetadata(conn, key); err != nil {
+			return err
+		} else if shared {
+			logger.L().Warning("containerprofile migration: ambiguous scoped file skipped", helpers.String("key", key))
+			return nil
+		}
 		orphans = append(orphans, key)
 		return nil
 	})
@@ -776,7 +791,7 @@ func (m *containerProfileMigrator) importActions(key string, obj *softwarecompos
 		logger.L().Warning("containerprofile migration: encode payload failed; skipped", helpers.Error(err), helpers.String("key", key))
 		return nil
 	}
-	_, _, kind, _, namespace, name := K8sPathToKeys(key)
+	kind, namespace, name := objectRowKey(key)
 	return []migrationAction{
 		{
 			name: "insert-metadata",

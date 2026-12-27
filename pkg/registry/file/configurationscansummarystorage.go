@@ -2,11 +2,8 @@ package file
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
-	"github.com/kubescape/go-logger"
-	"github.com/kubescape/go-logger/helpers"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition"
 	"github.com/kubescape/storage/pkg/apis/softwarecomposition/v1beta1"
 	"go.opentelemetry.io/otel"
@@ -77,18 +74,7 @@ func (s *ConfigurationScanSummaryStorage) Get(ctx context.Context, key string, _
 
 	configurationScanSummaryObj := buildConfigurationScanSummary(*workloadScanSummaryListObjPtr, namespace)
 
-	data, err := json.Marshal(configurationScanSummaryObj)
-	if err != nil {
-		logger.L().Ctx(ctx).Error("json marshal failed", helpers.Error(err), helpers.String("key", key))
-		return err
-	}
-
-	if err = json.Unmarshal(data, objPtr); err != nil {
-		logger.L().Ctx(ctx).Error("json unmarshal failed", helpers.Error(err), helpers.String("key", key))
-		return err
-	}
-
-	return nil
+	return copyAsJSON(ctx, key, configurationScanSummaryObj, objPtr)
 }
 
 // GetList generates and returns a list of ConfigurationScanSummary objects for the cluster
@@ -142,14 +128,7 @@ func (s *ConfigurationScanSummaryStorage) GetList(ctx context.Context, key strin
 	}
 	nsSummaries.Items = filteredItems
 
-	data, err := json.Marshal(nsSummaries)
-	if err != nil {
-		logger.L().Ctx(ctx).Error("json marshal failed", helpers.Error(err), helpers.String("key", key))
-		return err
-	}
-
-	if err = json.Unmarshal(data, listObj); err != nil {
-		logger.L().Ctx(ctx).Error("json unmarshal failed", helpers.Error(err), helpers.String("key", key))
+	if err := copyAsJSON(ctx, key, nsSummaries, listObj); err != nil {
 		return err
 	}
 

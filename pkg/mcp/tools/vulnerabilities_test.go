@@ -170,9 +170,35 @@ func TestListVulnerabilitiesInManifest_Paging(t *testing.T) {
 	assert.False(t, past.Truncated)
 }
 
+func TestListVulnerabilitiesInManifest_Summary(t *testing.T) {
+	// Six matches collapse to five entries. Two pass the filters and only
+	// one is on this page. The unclassified entry still counts in the whole.
+	res := callVulnTool(t, "list_vulnerabilities_in_manifest", map[string]any{
+		"manifest_name": "nginx", "min_severity": "Critical", "fixable_only": true,
+		"limit": float64(1), "offset": float64(1),
+	})
+	require.False(t, res.IsError, resultText(t, res))
+	var resp struct {
+		Summary json.RawMessage `json:"vulnerability_summary"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resultText(t, res)), &resp))
+	require.NotEmpty(t, resp.Summary, "missing vulnerability_summary")
+	assert.JSONEq(t, `{
+		"whole_total":5,"filtered_total":2,"returned":1,"fixable_count":3,
+		"severity_counts":{"critical":2,"high":1,"medium":1,"low":0,"negligible":0,"unknown":1}
+	}`, string(resp.Summary))
+}
+
 func TestListVulnerabilitiesInManifest_EmptyManifest(t *testing.T) {
 	res := callVulnTool(t, "list_vulnerabilities_in_manifest", map[string]any{"manifest_name": "clean"})
-	assert.JSONEq(t, `{"total":0,"returned":0,"truncated":false,"counts":{"all":0,"fixable":0,"by_severity":{}},"vulnerabilities":[]}`, resultText(t, res))
+	assert.JSONEq(t, `{
+		"total":0,"returned":0,"truncated":false,"counts":{"all":0,"fixable":0,"by_severity":{}},
+		"vulnerability_summary":{
+			"whole_total":0,"filtered_total":0,"returned":0,"fixable_count":0,
+			"severity_counts":{"critical":0,"high":0,"medium":0,"low":0,"negligible":0}
+		},
+		"vulnerabilities":[]
+	}`, resultText(t, res))
 }
 
 func TestVulnerabilityTools_InvalidArguments(t *testing.T) {

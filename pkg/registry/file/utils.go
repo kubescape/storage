@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/kubescape/go-logger"
+	"github.com/kubescape/go-logger/helpers"
 	helpers2 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
 	"github.com/olvrng/ujson"
 	"github.com/spf13/afero"
@@ -47,6 +49,21 @@ func NewKubernetesClient() (*kubernetes.Clientset, error) {
 	clusterConfig.ContentType = "application/vnd.kubernetes.protobuf"
 
 	return kubernetes.NewForConfig(clusterConfig)
+}
+
+// copyAsJSON fills dst from src through JSON. The generated objects are built as
+// internal types, while dst is whatever version the caller asked for.
+func copyAsJSON(ctx context.Context, key string, src any, dst runtime.Object) error {
+	data, err := json.Marshal(src)
+	if err != nil {
+		logger.L().Ctx(ctx).Error("json marshal failed", helpers.Error(err), helpers.String("key", key))
+		return err
+	}
+	if err := json.Unmarshal(data, dst); err != nil {
+		logger.L().Ctx(ctx).Error("json unmarshal failed", helpers.Error(err), helpers.String("key", key))
+		return err
+	}
+	return nil
 }
 
 // deleteMetadata deletes the row (and the time_series rows of a

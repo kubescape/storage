@@ -46,6 +46,19 @@
         }
       }
     },
+    "vulnerability_summary": {
+      "whole_total": 8,
+      "filtered_total": 8,
+      "returned": 1,
+      "severity_counts": {
+        "critical": 3,
+        "high": 2,
+        "medium": 1,
+        "low": 1,
+        "negligible": 1
+      },
+      "fixable_count": 4
+    },
     "narrow_with": {
       "min_severity": {
         "Critical": 3,

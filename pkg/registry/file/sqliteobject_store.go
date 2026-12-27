@@ -271,7 +271,7 @@ type objRow struct {
 }
 
 func (s *ObjectStore) readRow(conn *sqlite.Conn, key string) (*objRow, error) {
-	_, _, kind, _, namespace, name := K8sPathToKeys(key)
+	kind, namespace, name := objectRowKey(key)
 	var row *objRow
 	err := sqlitex.Execute(conn,
 		`SELECT m.metadata, m.rv, m.uid, p.encoding, p.body
@@ -545,7 +545,7 @@ func (s *ObjectStore) stampAndEncode(key string, obj runtime.Object, checksum st
 	if err != nil {
 		return nil, err
 	}
-	_, _, kind, _, namespace, name := K8sPathToKeys(key)
+	kind, namespace, name := objectRowKey(key)
 	return &preparedWrite{
 		key: key, kind: kind, namespace: namespace, name: name,
 		metadataJSON: metadataJSON,
@@ -592,7 +592,7 @@ func (s *ObjectStore) execCreate(conn *sqlite.Conn, pw *preparedWrite, hook func
 		if err := hook("ts-admission"); err != nil {
 			return err
 		}
-		_, _, bkind, _, bns, bname := K8sPathToKeys(pw.baseKey)
+		bkind, bns, bname := objectRowKey(pw.baseKey)
 		var status, completion string
 		var found bool
 		err := sqlitex.Execute(conn,
@@ -720,7 +720,7 @@ type deleteResult struct {
 // execDelete runs Delete's transaction body on conn. When expect is non-nil
 // the metadata DELETE carries the per-object CAS (R4).
 func (s *ObjectStore) execDelete(conn *sqlite.Conn, key string, expect *rowVersion, out *deleteResult, hook func(string) error) error {
-	_, _, kind, _, namespace, name := K8sPathToKeys(key)
+	kind, namespace, name := objectRowKey(key)
 	if err := hook("delete-metadata"); err != nil {
 		return err
 	}

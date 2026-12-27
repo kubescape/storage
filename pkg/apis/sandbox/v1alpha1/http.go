@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	"fmt"
+	"regexp"
 	"unicode/utf8"
 )
 
@@ -63,7 +64,34 @@ type HTTPTarget struct {
 	Host      []string       `json:"host,omitempty"`
 	LLM       *HTTPLLMTarget `json:"llm,omitempty"`
 	MCP       *HTTPMCPTarget `json:"mcp,omitempty"`
+	// Method entries are uppercase HTTP methods.
+	Method []string `json:"method,omitempty"`
+	// Path entries start with "/"; a trailing "/*" matches one or more
+	// segments, any other '*' matches within one segment.
+	Path    []string           `json:"path,omitempty"`
+	Headers []HTTPHeaderTarget `json:"headers,omitempty"`
 }
+
+// HTTPHeaderTarget matches a request header by name, case-insensitively, and
+// value patterns, where '*' matches any run: ["*"] matches any value. Value is
+// required, so pruning a misspelled key cannot leave a name-only entry.
+type HTTPHeaderTarget struct {
+	Name  string   `json:"name"`
+	Value []string `json:"value"`
+}
+
+// Patterns the admission schema enforces too.
+const (
+	HTTPMethodPattern     = `^[A-Z]+(-[A-Z]+)*$`
+	HTTPPathPattern       = `^/[^?#%\\\x00-\x1f\x7f]*$`
+	HTTPHeaderNamePattern = "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
+)
+
+var (
+	httpMethodRE     = regexp.MustCompile(HTTPMethodPattern)
+	httpPathRE       = regexp.MustCompile(HTTPPathPattern)
+	httpHeaderNameRE = regexp.MustCompile(HTTPHeaderNamePattern)
+)
 
 // HTTPLLMTarget matches a request to a model provider. Model applies only to
 // requests that carry a model.
@@ -95,7 +123,7 @@ func (t *HTTPTarget) hasPredicate() bool {
 	}
 	llm := t.LLM != nil && (len(t.LLM.Provider) > 0 || len(t.LLM.Region) > 0 || len(t.LLM.Account) > 0 || len(t.LLM.Model) > 0)
 	mcp := t.MCP != nil && (len(t.MCP.Server) > 0 || len(t.MCP.Method) > 0)
-	return len(t.DestClass) > 0 || len(t.Host) > 0 || llm || mcp
+	return len(t.DestClass) > 0 || len(t.Host) > 0 || llm || mcp || len(t.Method) > 0 || len(t.Path) > 0 || len(t.Headers) > 0
 }
 
 func (e HTTPException) Validate() error {
@@ -135,9 +163,31 @@ func (t *HTTPTarget) validateEntries() error {
 	if t.MCP != nil {
 		lists = append(lists, list{"mcp server", t.MCP.Server}, list{"mcp method", t.MCP.Method})
 	}
+	lists = append(lists, list{"target method", t.Method}, list{"target path", t.Path})
+	for _, h := range t.Headers {
+		lists = append(lists, list{"header value", h.Value})
+	}
 	for _, l := range lists {
 		if err := noEmpty(l.label, l.entries); err != nil {
 			return err
+		}
+	}
+	for _, m := range t.Method {
+		if !httpMethodRE.MatchString(m) {
+			return fmt.Errorf("target method %q must be an uppercase HTTP method", m)
+		}
+	}
+	for _, p := range t.Path {
+		if !httpPathRE.MatchString(p) {
+			return fmt.Errorf("target path %q must start with / and hold no ?, #, %%, \\ or control characters", p)
+		}
+	}
+	for _, h := range t.Headers {
+		if !httpHeaderNameRE.MatchString(h.Name) {
+			return fmt.Errorf("header name %q must be an HTTP header name", h.Name)
+		}
+		if len(h.Value) == 0 {
+			return fmt.Errorf("header %q requires a value list; use [\"*\"] to match any value", h.Name)
 		}
 	}
 	return nil
