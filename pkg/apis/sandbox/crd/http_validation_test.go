@@ -224,6 +224,13 @@ func TestKubernetesNodeStatusHTTP(t *testing.T) {
 			b["bypass"], b["bypassDropped"] = list, int64(0)
 		}
 	}
+	windows := func(n int) []any {
+		list := make([]any, n)
+		for i := range list {
+			list[i] = map[string]any{"openedAt": fmt.Sprintf("2026-12-24T14:%02d:00Z", i), "closedAt": fmt.Sprintf("2026-12-24T14:%02d:30Z", i)}
+		}
+		return list
+	}
 	for name, mutate := range map[string]func(map[string]any){
 		"bypass at cap":       bypass(64, nil),
 		"empty bypass":        bypass(0, nil),
@@ -231,6 +238,14 @@ func TestKubernetesNodeStatusHTTP(t *testing.T) {
 		"same pod name twice": func(b map[string]any) { o := pod(0); o["namespace"] = "other"; b["bypass"] = []any{pod(0), o} },
 		"dropped only":        func(b map[string]any) { b["bypassDropped"] = int64(3) },
 		"dotted pod name":     bypass(1, func(p map[string]any) { p["pod"] = "agent.v2-0" }),
+		"windows at cap":      func(b map[string]any) { b["failOpenWindows"] = windows(8) },
+		"open window": func(b map[string]any) {
+			b["failOpenWindows"] = []any{map[string]any{"openedAt": "2026-12-24T14:40:00Z"}}
+		},
+		"no windows": func(b map[string]any) { b["failOpenWindows"] = []any{} },
+		"close before open": func(b map[string]any) {
+			b["failOpenWindows"] = []any{map[string]any{"openedAt": "2026-12-24T14:40:00Z", "closedAt": "2026-12-24T14:39:00Z"}}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if errs := validate(t, definition, withHTTP(block(mutate))); len(errs) != 0 {
@@ -239,6 +254,11 @@ func TestKubernetesNodeStatusHTTP(t *testing.T) {
 		})
 	}
 	for name, mutate := range map[string]func(map[string]any){
+		"windows over cap": func(b map[string]any) { b["failOpenWindows"] = windows(9) },
+		"window without open": func(b map[string]any) {
+			b["failOpenWindows"] = []any{map[string]any{"closedAt": "2026-12-24T14:40:00Z"}}
+		},
+		"window not a time":    func(b map[string]any) { b["failOpenWindows"] = []any{map[string]any{"openedAt": "yesterday"}} },
 		"bypass over cap":      bypass(65, nil),
 		"duplicate bypass pod": func(b map[string]any) { b["bypass"] = []any{pod(0), pod(0)} },
 		"bypass without pod":   bypass(1, func(p map[string]any) { delete(p, "pod") }),

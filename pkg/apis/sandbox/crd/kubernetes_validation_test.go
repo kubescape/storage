@@ -449,6 +449,11 @@ func TestNodeStatusMaximumSnapshotSize(t *testing.T) {
 			"destinations": int64(math.MaxInt64), "destinationsDropped": int64(math.MaxInt64), "forgedAnswers": int64(math.MaxInt64), "namesOff": strings.Repeat("\x00", sandbox.MaxBypassNamesOffLength)})
 	}
 	status["http"].(map[string]any)["bypass"] = bypass
+	var windows []any
+	for i := 0; i < sandbox.MaxStatusFailOpenWindows; i++ {
+		windows = append(windows, map[string]any{"openedAt": "2026-09-24T09:12:03.123456789+00:00", "closedAt": "2026-09-24T09:12:04.123456789+00:00"})
+	}
+	status["http"].(map[string]any)["failOpenWindows"] = windows
 	if errs := validate(t, Definitions()[3], report); len(errs) != 0 {
 		t.Fatal(errs.ToAggregate())
 	}
