@@ -14,6 +14,7 @@ import (
 	"time"
 
 	wlidPkg "github.com/armosec/utils-k8s-go/wlid"
+	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/kubescape/go-logger"
 	"github.com/kubescape/go-logger/helpers"
 	helpersv1 "github.com/kubescape/k8s-interface/instanceidhandler/v1/helpers"
@@ -667,6 +668,16 @@ func (h *ResourcesCleanupHandler) quarantineOrphanPayload(ctx context.Context, c
 // logged and the walk moves on; the first such failure is returned once the walk is done,
 // so the run still reports it.
 func (h *ResourcesCleanupHandler) cleanupNamespace(ctx context.Context, ns string, resourceToKindHandler map[string][]TypeCleanupHandlerFunc, conn *sqlite.Conn, resources ResourceMaps) error {
+	// Normalize the running IDs once so each report needs only a set lookup.
+	imageIDs := mapset.NewSet[string]()
+	if resources.RunningContainerImageIds != nil {
+		resources.RunningContainerImageIds.Each(func(id string) bool {
+			imageIDs.Add(cleanupImageID(id))
+			return false
+		})
+	}
+	resources.RunningContainerImageIds = imageIDs
+
 	var deleteErr error
 	for resourceKind, handlers := range resourceToKindHandler {
 		if h.cpStore != nil && IsContainerProfileKind(resourceKind) {
@@ -873,7 +884,14 @@ func deleteByImageId(_, _ string, metadata *metav1.ObjectMeta, resourceMaps Reso
 		return false
 	}
 	imageId, ok := metadata.Annotations[helpersv1.ImageIDMetadataKey]
-	return !ok || !resourceMaps.RunningContainerImageIds.Contains(imageId)
+	return !ok || !resourceMaps.RunningContainerImageIds.Contains(cleanupImageID(imageId))
+}
+
+func cleanupImageID(id string) string {
+	if digest := imageIDDigest(id); digest != "" {
+		return digest
+	}
+	return id // Keep exact matching for legacy IDs without a valid digest.
 }
 
 func deleteByWlid(_, _ string, metadata *metav1.ObjectMeta, resourceMaps ResourceMaps) bool {
@@ -900,7 +918,7 @@ func deleteByImageIdOrInstanceId(_, _ string, metadata *metav1.ObjectMeta, resou
 	imageId, imageIdFound := metadata.Annotations[helpersv1.ImageIDMetadataKey]
 	instanceId, instanceIdFound := metadata.Annotations[helpersv1.InstanceIDMetadataKey]
 	return (!instanceIdFound && !imageIdFound) ||
-		(imageIdFound && !resourceMaps.RunningContainerImageIds.Contains(imageId)) ||
+		(imageIdFound && !resourceMaps.RunningContainerImageIds.Contains(cleanupImageID(imageId))) ||
 		(instanceIdFound && !resourceMaps.RunningInstanceIds.Contains(instanceId))
 }
 
