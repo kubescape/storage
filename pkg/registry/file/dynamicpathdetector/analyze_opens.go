@@ -76,12 +76,9 @@ func AnalyzeOpens(opens []types.OpenCalls, analyzer *PathAnalyzer, sbomSet mapse
 // (CEL `ap.was_opened`) uses, so both sides agree on what "covered"
 // means at every depth.
 //
-// Complexity: O(n²) over the input slice — each literal walks the full
-// pattern set to test coverage. For the profile sizes seen in practice
-// (≤ a few thousand entries per container even on chatty workloads) the
-// constant factor dominates and the quadratic shape is acceptable. If
-// profiles ever balloon beyond ~10k entries, swap the inner scan to a
-// precomputed prefix-trie lookup (not yet optimised).
+// Each literal is compared only with the patterns that openPatternIndex returns
+// for it. Comparing it with every pattern makes the cost grow with the square of
+// the profile size, which takes seconds of CPU above ~30k entries.
 func consolidateOpens(opens []types.OpenCalls, sbomSet mapset.Set[string]) []types.OpenCalls {
 	if len(opens) <= 1 {
 		return opens
@@ -109,6 +106,11 @@ func consolidateOpens(opens []types.OpenCalls, sbomSet mapset.Set[string]) []typ
 		return strings.Compare(opens[a].Path, opens[b].Path)
 	})
 
+	index := newOpenPatternIndex()
+	for rank, pi := range patternOrder {
+		index.add(opens[pi].Path, rank)
+	}
+
 	keep := make([]bool, len(opens))
 	for i := range opens {
 		keep[i] = true
@@ -121,7 +123,8 @@ func consolidateOpens(opens []types.OpenCalls, sbomSet mapset.Set[string]) []typ
 		if sbomSet != nil && sbomSet.ContainsOne(o.Path) {
 			continue // SBOM paths always survive
 		}
-		for _, pi := range patternOrder {
+		for _, rank := range index.candidates(o.Path) {
+			pi := patternOrder[rank]
 			if CompareDynamic(opens[pi].Path, o.Path) {
 				// `o` is subsumed by the pattern at pi — fold its Flags
 				// into the pattern entry so all observed access modes
@@ -140,6 +143,80 @@ func consolidateOpens(opens []types.OpenCalls, sbomSet mapset.Set[string]) []typ
 		}
 	}
 	return out
+}
+
+// openPatternIndex finds the patterns that can cover a path without comparing
+// the path with every pattern. It is a trie of path segments.
+//
+// It only narrows the search: the caller confirms each candidate with
+// CompareDynamic, which stays the single definition of "covered". The index must
+// therefore never miss a pattern that CompareDynamic accepts.
+type openPatternIndex struct {
+	root *openPatternNode
+}
+
+type openPatternNode struct {
+	children map[string]*openPatternNode
+	// ends holds the ranks of the patterns that end at this node.
+	ends []int
+	// wildcards holds the ranks of the patterns whose first `*` segment follows
+	// this node. The rest of such a pattern is not indexed.
+	wildcards []int
+}
+
+func newOpenPatternIndex() *openPatternIndex {
+	return &openPatternIndex{root: &openPatternNode{}}
+}
+
+// add indexes a pattern under its rank. A lower rank is a preferred pattern.
+func (x *openPatternIndex) add(pattern string, rank int) {
+	// CompareDynamic matches the collapsed form of these patterns. Collapsing
+	// also merges repeated slashes, so it can change the segments before the `*`.
+	if countStarSegments(pattern) >= 2 {
+		pattern = collapseConsecutiveStars(pattern)
+	}
+	node := x.root
+	for pos := 0; pos < len(pattern); {
+		var segment string
+		segment, pos = segAt(pattern, pos)
+		if segment == WildcardIdentifier {
+			node.wildcards = append(node.wildcards, rank)
+			return
+		}
+		child, ok := node.children[segment]
+		if !ok {
+			child = &openPatternNode{}
+			if node.children == nil {
+				node.children = make(map[string]*openPatternNode)
+			}
+			node.children[segment] = child
+		}
+		node = child
+	}
+	node.ends = append(node.ends, rank)
+}
+
+// candidates returns the ranks of the patterns that can cover path, preferred
+// pattern first.
+func (x *openPatternIndex) candidates(path string) []int {
+	ranks := x.root.collect(path, 0, nil)
+	slices.Sort(ranks)
+	return ranks
+}
+
+func (n *openPatternNode) collect(path string, pos int, ranks []int) []int {
+	ranks = append(ranks, n.wildcards...)
+	if pos >= len(path) {
+		return append(ranks, n.ends...)
+	}
+	segment, next := segAt(path, pos)
+	if child, ok := n.children[segment]; ok {
+		ranks = child.collect(path, next, ranks)
+	}
+	if child, ok := n.children[DynamicIdentifier]; ok && segment != DynamicIdentifier {
+		ranks = child.collect(path, next, ranks)
+	}
+	return ranks
 }
 
 func AnalyzeOpen(path string, analyzer *PathAnalyzer) (string, error) {
