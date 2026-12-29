@@ -63,8 +63,10 @@ type HTTPNodeStatus struct {
 	FailOpenWindows []HTTPFailOpenWindow `json:"failOpenWindows,omitempty"`
 }
 
-// HTTPFailOpenWindow is one time the node's health gate let allow pods go direct, from when it opened to when it
-// redirected again. ClosedAt is nil while the window is open.
+// HTTPFailOpenWindow is one time the node's health gate let allow pods go direct. OpenedAt is when an allow binding
+// first failed open in the window, not when the gate left redirecting. After a lease lapse or a node-agent restart,
+// it is when node-agent found the window, so pods may have gone direct before it. ClosedAt is when the gate
+// redirected again, nil while the window is open.
 type HTTPFailOpenWindow struct {
 	OpenedAt metav1.Time  `json:"openedAt"`
 	ClosedAt *metav1.Time `json:"closedAt,omitempty"`
