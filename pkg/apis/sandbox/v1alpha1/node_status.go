@@ -30,7 +30,7 @@ const (
 	MaxStatusBypassPods = 64
 	// MaxBypassNamesOffLength bounds HTTPPodBypass.NamesOff.
 	MaxBypassNamesOffLength = 128
-	// MaxStatusFailOpenWindows bounds HTTPNodeStatus.FailOpenWindows.
+	// MaxStatusFailOpenWindows bounds HTTPNodeStatus.FailOpenWindows. The CRD schema uses it as maxItems.
 	MaxStatusFailOpenWindows = 8
 )
 
