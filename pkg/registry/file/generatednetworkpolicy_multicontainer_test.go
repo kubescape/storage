@@ -228,3 +228,135 @@ func TestGeneratedNetworkPolicyStorage_ExcludesNonAvailableProfiles(t *testing.T
 	// Sanity: the available workload still resolves.
 	require.NoError(t, gnpStorage.Get(ctx, "/spdx.softwarecomposition.kubescape.io/generatednetworkpolicies/kubescape/deployment-nginx", storage.GetOptions{}, &softwarecomposition.GeneratedNetworkPolicy{}))
 }
+
+// TestGeneratedNetworkPolicyStorage_ContainerWithoutAvailableProfile checks that
+// a workload gets no policy while one of its container profiles is not
+// available. The policy would apply to the whole pod and block that container's
+// traffic, which nothing in it mentions.
+func TestGeneratedNetworkPolicyStorage_ContainerWithoutAvailableProfile(t *testing.T) {
+	const keyPrefix = "/spdx.softwarecomposition.kubescape.io/containerprofiles/kubescape/"
+	const policyPrefix = "/spdx.softwarecomposition.kubescape.io/generatednetworkpolicies/kubescape"
+
+	type profile struct {
+		revision, container, status, ip string
+	}
+	tests := []struct {
+		name     string
+		profiles []profile
+		// want is the egress of the workload's policy, nil if it gets none.
+		want []string
+	}{
+		{
+			name: "app too large",
+			profiles: []profile{
+				{"bd5db6555", "app", helpersv1.TooLarge, "10.0.0.1"},
+				{"bd5db6555", "sidecar", helpersv1.Completed, "10.0.0.2"},
+			},
+		},
+		{
+			name: "app still initializing",
+			profiles: []profile{
+				{"bd5db6555", "app", helpersv1.Initializing, "10.0.0.1"},
+				{"bd5db6555", "sidecar", helpersv1.Learning, "10.0.0.2"},
+			},
+		},
+		{
+			name: "both available",
+			profiles: []profile{
+				{"bd5db6555", "app", helpersv1.Learning, "10.0.0.1"},
+				{"bd5db6555", "sidecar", helpersv1.Completed, "10.0.0.2"},
+			},
+			want: []string{"10.0.0.1/32", "10.0.0.2/32"},
+		},
+		// Storage does not know which revision is running, so an unavailable
+		// profile of any revision holds the policy back.
+		{
+			name: "app too large in the new revision, completed in the old one",
+			profiles: []profile{
+				{"7c9f8d4b6", "app", helpersv1.Completed, "10.0.0.3"},
+				{"7c9f8d4b6", "sidecar", helpersv1.Completed, "10.0.0.2"},
+				{"bd5db6555", "app", helpersv1.TooLarge, "10.0.0.1"},
+				{"bd5db6555", "sidecar", helpersv1.Completed, "10.0.0.2"},
+			},
+		},
+		{
+			name: "app initializing in the new revision, completed in the old one",
+			profiles: []profile{
+				{"7c9f8d4b6", "app", helpersv1.Completed, "10.0.0.3"},
+				{"bd5db6555", "app", helpersv1.Initializing, "10.0.0.1"},
+				{"bd5db6555", "sidecar", helpersv1.Learning, "10.0.0.2"},
+			},
+		},
+		{
+			name: "app completed in the new revision, too large in the old one",
+			profiles: []profile{
+				{"7c9f8d4b6", "app", helpersv1.TooLarge, "10.0.0.3"},
+				{"bd5db6555", "app", helpersv1.Completed, "10.0.0.1"},
+				{"bd5db6555", "sidecar", helpersv1.Completed, "10.0.0.2"},
+			},
+		},
+		{
+			name: "available in both revisions",
+			profiles: []profile{
+				{"7c9f8d4b6", "app", helpersv1.Completed, "10.0.0.3"},
+				{"bd5db6555", "app", helpersv1.Learning, "10.0.0.1"},
+				{"bd5db6555", "sidecar", helpersv1.Completed, "10.0.0.2"},
+			},
+			want: []string{"10.0.0.1/32", "10.0.0.2/32", "10.0.0.3/32"},
+		},
+		{
+			name: "too large with an empty container name label",
+			profiles: []profile{
+				{"bd5db6555", "", helpersv1.TooLarge, "10.0.0.1"},
+			},
+		},
+		{
+			name: "too large with an empty container name label, next to a completed one",
+			profiles: []profile{
+				{"bd5db6555", "", helpersv1.TooLarge, "10.0.0.1"},
+				{"bd5db6555", "sidecar", helpersv1.Completed, "10.0.0.2"},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			realStorage, gnpStorage, pool := newGNPTestStorage(t)
+			defer func() { _ = pool.Close() }()
+
+			ctx, cancel := context.WithTimeout(context.TODO(), 5*time.Second)
+			defer cancel()
+
+			for _, p := range tt.profiles {
+				slug := "replicaset-shop-" + p.revision + "-" + p.container + "-1111-2222"
+				cp := makeContainerProfile("Deployment", "shop", slug, p.container, p.ip, 443)
+				cp.Annotations[helpersv1.StatusMetadataKey] = p.status
+				cp.Labels[helpersv1.TemplateHashKey] = p.revision
+				require.NoError(t, realStorage.Create(ctx, keyPrefix+slug, cp, nil, 0))
+			}
+			// A second workload, whose policy must always be listed.
+			otherSlug := "replicaset-web-6d4cf56db6-web-1111-2222"
+			require.NoError(t, realStorage.Create(ctx, keyPrefix+otherSlug, makeContainerProfile("Deployment", "web", otherSlug, "web", "10.0.0.9", 443), nil, 0))
+
+			gnp := &softwarecomposition.GeneratedNetworkPolicy{}
+			err := gnpStorage.Get(ctx, policyPrefix+"/deployment-shop", storage.GetOptions{}, gnp)
+
+			list := &softwarecomposition.GeneratedNetworkPolicyList{}
+			opts := storage.ListOptions{Predicate: storage.SelectionPredicate{Limit: 500}}
+			require.NoError(t, gnpStorage.GetList(ctx, policyPrefix, opts, list))
+			listed := map[string][]string{}
+			for i := range list.Items {
+				listed[list.Items[i].Name] = egressCIDRs(&list.Items[i])
+			}
+			assert.Equal(t, []string{"10.0.0.9/32"}, listed["deployment-web"], "GetList must keep the other workload")
+
+			if tt.want == nil {
+				assert.True(t, storage.IsNotFound(err), "Get must return NotFound, got error %v and a policy with egress %v", err, egressCIDRs(gnp))
+				assert.NotContains(t, listed, "deployment-shop", "GetList must leave the workload out")
+				return
+			}
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tt.want, egressCIDRs(gnp))
+			assert.ElementsMatch(t, tt.want, listed["deployment-shop"])
+		})
+	}
+}
