@@ -242,10 +242,11 @@ once, with what it said last.
 NetworkPolicy storage suggests for each workload: it allows only the traffic in
 the workload's container profiles, so it is only as complete as what the
 workload did while it was profiled. A workload has no policy while one of its
-containers has no profile that is learning or completed, for example because it
-is too large: the policy would block that container's traffic. The list gives
-each policy's workload and its number of ingress and egress rules; the get
-returns the policy, ready to review and apply, and `known_servers`, the addresses in it that storage could
+container profiles is not learning or completed, for example because it is too
+large: the policy would block that container's traffic. A profile kept from an
+earlier revision counts too, since storage does not know which revisions are
+running. The list gives each policy's workload and its number of ingress and
+egress rules; the get returns the policy, ready to review and apply, and `known_servers`, the addresses in it that storage could
 name. When a direction has no rules (storage writes that for a workload that
 had no such traffic while profiled), `notes` says that this policy allows no
 traffic in that direction: once applied, that traffic is blocked unless another
