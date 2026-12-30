@@ -138,6 +138,38 @@ func mergeWorkloadContainerProfiles(group []*softwarecomposition.ContainerProfil
 	return merged
 }
 
+// policyProfiles returns the available ContainerProfiles of a workload, to
+// generate its policy from. If a container has none, for example because its
+// profile is too large, policyProfiles returns nil and that container's name:
+// a NetworkPolicy applies to the whole pod, so a policy made from the other
+// containers alone would block the traffic of this one.
+//
+// A workload can have profiles of several revisions. A container that is not
+// available in one of them but is in another still counts as profiled.
+func policyProfiles(group []*softwarecomposition.ContainerProfile) ([]*softwarecomposition.ContainerProfile, string) {
+	containerName := func(cp *softwarecomposition.ContainerProfile) string {
+		if name, ok := cp.Labels[helpersv1.ContainerNameMetadataKey]; ok {
+			return name
+		}
+		return cp.Name
+	}
+
+	var available []*softwarecomposition.ContainerProfile
+	profiled := map[string]bool{}
+	for _, cp := range group {
+		if networkpolicy.IsAvailable(cp) {
+			available = append(available, cp)
+			profiled[containerName(cp)] = true
+		}
+	}
+	for _, cp := range group {
+		if name := containerName(cp); !profiled[name] {
+			return nil, name
+		}
+	}
+	return available, ""
+}
+
 // aggregateWorkloadPolicy generates one workload-level GeneratedNetworkPolicy
 // from a group of a workload's per-container ContainerProfiles and stamps it with
 // the workload-level name.
@@ -203,14 +235,15 @@ func (s *GeneratedNetworkPolicyStorage) Get(ctx context.Context, key string, opt
 	var group []*softwarecomposition.ContainerProfile
 	for i := range items {
 		cp := &items[i]
-		if !networkpolicy.IsAvailable(cp) {
-			continue
-		}
 		if name, ok := workloadPolicyName(cp); ok && name == requestedName {
 			group = append(group, cp)
 		}
 	}
-	if len(group) == 0 {
+	profiles, missing := policyProfiles(group)
+	if missing != "" {
+		logger.L().Debug("GeneratedNetworkPolicyStorage.Get - no policy, a container has no available profile", helpers.String("key", key), helpers.String("container", missing))
+	}
+	if len(profiles) == 0 {
 		return storage.NewKeyNotFoundError(cpKey, 0)
 	}
 
@@ -219,7 +252,7 @@ func (s *GeneratedNetworkPolicyStorage) Get(ctx context.Context, key string, opt
 		return err
 	}
 
-	generatedNetworkPolicy, err := aggregateWorkloadPolicy(requestedName, group, softwarecomposition.NewKnownServersFinderImpl(knownServersListObjPtr.Items), metav1.Now())
+	generatedNetworkPolicy, err := aggregateWorkloadPolicy(requestedName, profiles, softwarecomposition.NewKnownServersFinderImpl(knownServersListObjPtr.Items), metav1.Now())
 	if err != nil {
 		return fmt.Errorf("error generating network policy: %w", err)
 	}
@@ -275,9 +308,6 @@ func (s *GeneratedNetworkPolicyStorage) GetList(ctx context.Context, key string,
 	var order []workloadKey
 	for i := range items {
 		cp := &items[i]
-		if !networkpolicy.IsAvailable(cp) {
-			continue
-		}
 		name, ok := workloadPolicyName(cp)
 		if !ok {
 			continue
@@ -290,7 +320,12 @@ func (s *GeneratedNetworkPolicyStorage) GetList(ctx context.Context, key string,
 	}
 
 	for _, wk := range order {
-		generatedNetworkPolicy, err := aggregateWorkloadPolicy(wk.name, groups[wk], knownServers, metav1.Now())
+		profiles, missing := policyProfiles(groups[wk])
+		if missing != "" {
+			logger.L().Debug("GeneratedNetworkPolicyStorage.GetList - no policy, a container has no available profile", helpers.String("namespace", wk.namespace), helpers.String("workload", wk.name), helpers.String("container", missing))
+			continue
+		}
+		generatedNetworkPolicy, err := aggregateWorkloadPolicy(wk.name, profiles, knownServers, metav1.Now())
 		if err != nil {
 			logger.L().Ctx(ctx).Error("generate network policy failed", helpers.Error(err), helpers.String("namespace", wk.namespace), helpers.String("workload", wk.name))
 			continue
