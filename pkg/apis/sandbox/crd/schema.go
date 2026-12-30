@@ -251,6 +251,7 @@ func httpSection() schema {
 	defaultAction := enumeration("allow", "deny", "audit")
 	return object(map[string]schema{
 		"default":       object(map[string]schema{"llm": defaultAction, "mcp": defaultAction, "other": defaultAction}, "llm", "mcp", "other"),
+		"defaultMode":   object(map[string]schema{"llm": ruleMode(), "mcp": ruleMode(), "other": ruleMode()}),
 		"onUnavailable": enumeration("allow", "deny"),
 		// The list map makes rule names unique within this section only.
 		"rules": listMap(rule, "name"),

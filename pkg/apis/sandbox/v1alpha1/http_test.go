@@ -56,6 +56,9 @@ func TestHTTPSectionRoundTrip(t *testing.T) {
 	if h.Default != (HTTPDefault{LLM: HTTPDefaultDeny, MCP: HTTPDefaultDeny, Other: HTTPDefaultAudit}) || h.OnUnavailable != HTTPUnavailableAllow {
 		t.Fatalf("defaults = %+v, onUnavailable = %q", h.Default, h.OnUnavailable)
 	}
+	if h.DefaultMode == nil || *h.DefaultMode != (HTTPDefaultModes{LLM: RuleAudit, Other: RuleEnforce}) {
+		t.Fatalf("default modes = %+v", h.DefaultMode)
+	}
 	raw, err := json.Marshal(policy)
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +107,13 @@ func TestHTTPValidation(t *testing.T) {
 			t.Fatalf("target %+v rejected: %v", target, err)
 		}
 	}
+	for _, modes := range []*HTTPDefaultModes{{}, {Other: RuleEnforce}, {LLM: RuleAudit, MCP: RuleEnforce, Other: RuleAudit}} {
+		s := validHTTP()
+		s.DefaultMode = modes
+		if err := ValidatePolicySpec(PolicySpec{HTTP: s}); err != nil {
+			t.Fatalf("defaultMode %+v rejected: %v", modes, err)
+		}
+	}
 	for _, posture := range []HTTPUnavailable{HTTPUnavailableAllow, HTTPUnavailableDeny} {
 		s := validHTTP()
 		s.OnUnavailable = posture
@@ -124,6 +134,8 @@ func TestHTTPValidation(t *testing.T) {
 		{"default llm", func(s *HTTPSection) { s.Default.LLM = "block" }, "default.llm must be allow, deny or audit"},
 		{"default mcp empty", func(s *HTTPSection) { s.Default.MCP = "" }, "default.mcp must be allow, deny or audit"},
 		{"default other empty", func(s *HTTPSection) { s.Default.Other = "" }, "default.other must be allow, deny or audit"},
+		{"default mode off", func(s *HTTPSection) { s.DefaultMode = &HTTPDefaultModes{Other: "off"} }, "http: default mode must be audit or enforce"},
+		{"default mode unknown", func(s *HTTPSection) { s.DefaultMode = &HTTPDefaultModes{LLM: "block"} }, "http: default mode must be audit or enforce"},
 		{"duplicate name", func(s *HTTPSection) { s.Rules[1].Name = "confine" }, "must be unique in the http section"},
 		{"empty name", func(s *HTTPSection) { s.Rules[1].Name = "" }, "rule name must not be empty"},
 		{"long name", func(s *HTTPSection) { s.Rules[1].Name = strings.Repeat("n", MaxRuleNameLength+1) }, "at most 256"},

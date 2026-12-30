@@ -60,6 +60,8 @@ func TestKubernetesHTTPInvalid(t *testing.T) {
 		{"bad-default-value", "{default: {llm: block, mcp: deny, other: audit}}"},
 		{"default-missing-other", "{default: {llm: deny, mcp: deny}}"},
 		{"missing-default", "{onUnavailable: allow}"},
+		{"default-mode-off", "{" + d + ", defaultMode: {other: \"off\"}}"},
+		{"default-mode-scalar", "{" + d + ", defaultMode: enforce}"},
 		{"duplicate-rule-name", "{" + d + ", rules: [{name: a, target: {host: [x]}, action: deny}, {name: a, target: {host: [x]}, action: allow}]}"},
 		{"rule-without-name", "{" + d + ", rules: [{target: {host: [x]}, action: deny}]}"},
 		{"empty-rule-name", "{" + d + ", rules: [{name: \"\", target: {host: [x]}, action: deny}]}"},
