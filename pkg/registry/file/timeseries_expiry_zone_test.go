@@ -2,6 +2,8 @@ package file
 
 import (
 	"context"
+	"os"
+	"os/exec"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -11,6 +13,19 @@ import (
 )
 
 func TestListTimeSeriesExpired_LocalZone(t *testing.T) {
+	// The cases replace time.Local in a process of their own. A timer that fires
+	// reads it, and an earlier test can leave one running, such as a write gate's
+	// watchdog. In a shared process that is a data race, and the race detector
+	// segfaults when it has to report one from a timer (#610).
+	if os.Getenv("STORAGE_TEST_LOCAL_ZONE") == "" {
+		command := exec.Command(os.Args[0], "-test.run=^TestListTimeSeriesExpired_LocalZone$", "-test.v")
+		command.Env = append(os.Environ(), "STORAGE_TEST_LOCAL_ZONE=1")
+		output, err := command.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		require.Contains(t, string(output), "--- PASS: TestListTimeSeriesExpired_LocalZone/-2h0m0s")
+		return
+	}
+
 	// Keep these cases serial: time.Local is process-global.
 	for _, offset := range []int{2, -2} {
 		zone := time.FixedZone("local", offset*60*60)
