@@ -263,3 +263,23 @@ func TestHTTPDeepCopy(t *testing.T) {
 		t.Fatal("deep copy shares memory with the original")
 	}
 }
+
+func TestHTTPDefaultFor(t *testing.T) {
+	d := HTTPDefault{LLM: HTTPDefaultDeny, MCP: HTTPDefaultAllow, Other: HTTPDefaultAudit}
+	m := &HTTPDefaultModes{LLM: RuleEnforce, Other: RuleAudit}
+	for _, c := range []struct {
+		class  string
+		action HTTPDefaultAction
+		mode   RuleMode
+	}{{HTTPClassLLM, HTTPDefaultDeny, RuleEnforce}, {HTTPClassMCP, HTTPDefaultAllow, ""}, {HTTPClassOther, HTTPDefaultAudit, RuleAudit}} {
+		if got := d.For(c.class); got != c.action {
+			t.Errorf("%s: default %q, want %q", c.class, got, c.action)
+		}
+		if got := m.For(c.class); got != c.mode {
+			t.Errorf("%s: mode %q, want %q", c.class, got, c.mode)
+		}
+	}
+	if got := (*HTTPDefaultModes)(nil).For(HTTPClassLLM); got != "" {
+		t.Errorf("nil modes gave %q", got)
+	}
+}

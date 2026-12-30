@@ -53,6 +53,32 @@ type HTTPDefaultModes struct {
 	Other RuleMode `json:"other,omitempty"`
 }
 
+// Traffic classes of the http defaults.
+const (
+	HTTPClassLLM   = "llm"
+	HTTPClassMCP   = "mcp"
+	HTTPClassOther = "other"
+)
+
+// For is the default of a traffic class; other for any class it does not name.
+func (d HTTPDefault) For(class string) HTTPDefaultAction {
+	switch class {
+	case HTTPClassLLM:
+		return d.LLM
+	case HTTPClassMCP:
+		return d.MCP
+	}
+	return d.Other
+}
+
+// For is the own mode of a traffic class, as HTTPDefault.For; "" when unset or m is nil.
+func (m *HTTPDefaultModes) For(class string) RuleMode {
+	if m == nil {
+		return ""
+	}
+	return RuleMode(HTTPDefault{LLM: HTTPDefaultAction(m.LLM), MCP: HTTPDefaultAction(m.MCP), Other: HTTPDefaultAction(m.Other)}.For(class))
+}
+
 // HTTPRule has no actor: the gateway sees requests, not processes. Mode
 // inherits PolicySpec.Mode when omitted; policy off still wins. The target must
 // name at least one predicate: a rule that matches every request is written
