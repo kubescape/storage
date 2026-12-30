@@ -31,9 +31,12 @@ const (
 // this one included, so a compiler that derives an http rule from the same policy
 // rule as a kernel rule gives it a distinct name (for example an "http-" part).
 type HTTPSection struct {
-	Default       HTTPDefault     `json:"default"`
-	OnUnavailable HTTPUnavailable `json:"onUnavailable,omitempty"`
-	Rules         []HTTPRule      `json:"rules,omitempty"`
+	Default HTTPDefault `json:"default"`
+	// DefaultMode gives each default its own mode; an omitted class runs at
+	// PolicySpec.Mode, and policy off still wins.
+	DefaultMode   *HTTPDefaultModes `json:"defaultMode,omitempty"`
+	OnUnavailable HTTPUnavailable   `json:"onUnavailable,omitempty"`
+	Rules         []HTTPRule        `json:"rules,omitempty"`
 }
 
 // HTTPDefault is complete: every traffic class requires a value.
@@ -41,6 +44,39 @@ type HTTPDefault struct {
 	LLM   HTTPDefaultAction `json:"llm"`
 	MCP   HTTPDefaultAction `json:"mcp"`
 	Other HTTPDefaultAction `json:"other"`
+}
+
+// HTTPDefaultModes permits independently omitted classes.
+type HTTPDefaultModes struct {
+	LLM   RuleMode `json:"llm,omitempty"`
+	MCP   RuleMode `json:"mcp,omitempty"`
+	Other RuleMode `json:"other,omitempty"`
+}
+
+// Traffic classes of the http defaults.
+const (
+	HTTPClassLLM   = "llm"
+	HTTPClassMCP   = "mcp"
+	HTTPClassOther = "other"
+)
+
+// For is the default of a traffic class; other for any class it does not name.
+func (d HTTPDefault) For(class string) HTTPDefaultAction {
+	switch class {
+	case HTTPClassLLM:
+		return d.LLM
+	case HTTPClassMCP:
+		return d.MCP
+	}
+	return d.Other
+}
+
+// For is the own mode of a traffic class, as HTTPDefault.For; "" when unset or m is nil.
+func (m *HTTPDefaultModes) For(class string) RuleMode {
+	if m == nil {
+		return ""
+	}
+	return RuleMode(HTTPDefault{LLM: HTTPDefaultAction(m.LLM), MCP: HTTPDefaultAction(m.MCP), Other: HTTPDefaultAction(m.Other)}.For(class))
 }
 
 // HTTPRule has no actor: the gateway sees requests, not processes. Mode
@@ -206,6 +242,11 @@ func (s HTTPSection) Validate() error {
 	}{{"llm", s.Default.LLM}, {"mcp", s.Default.MCP}, {"other", s.Default.Other}} {
 		if !validHTTPDefault(d.value) {
 			return fmt.Errorf("http: default.%s must be allow, deny or audit", d.key)
+		}
+	}
+	if m := s.DefaultMode; m != nil {
+		if err := validateDefaultModes(m.LLM, m.MCP, m.Other); err != nil {
+			return fmt.Errorf("http: %w", err)
 		}
 	}
 	if s.OnUnavailable != "" && s.OnUnavailable != HTTPUnavailableAllow && s.OnUnavailable != HTTPUnavailableDeny {

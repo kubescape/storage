@@ -104,6 +104,7 @@ optional, and a policy without it is unchanged.
 | Field | Meaning |
 |---|---|
 | `default` | Required. One value each for `llm`, `mcp` and `other`: `allow`, `deny` or `audit`. `audit` lets the request through and records it. |
+| `defaultMode` | Optional. A mode for each default: `llm`, `mcp` and `other`, each `audit` or `enforce`. An omitted class runs at `spec.mode`, as before. Thus a `deny` default can block under an `audit` `spec.mode`, and record only under an `enforce` one. `spec.mode: "off"` still wins. A CRD without this field prunes it, so the defaults run at `spec.mode` there. |
 | `onUnavailable` | `allow` or `deny`: what happens to covered traffic while the gateway cannot decide. Omitted means `allow`. |
 | `rules` | `name`, `target`, `action`, and optionally `except`, `mode`, `origin`. |
 

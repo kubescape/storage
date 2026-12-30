@@ -11,6 +11,7 @@ spec:
   mode: audit
   http:
     default: {llm: deny, mcp: deny, other: audit}
+    defaultMode: {llm: audit, other: enforce}
     onUnavailable: allow
     rules:
       - name: approvedModelProviders/http-confine
