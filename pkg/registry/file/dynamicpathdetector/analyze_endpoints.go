@@ -96,11 +96,25 @@ func AnalyzeURL(urlString string, analyzer *PathAnalyzer) (string, error) {
 
 	port := parsedURL.Port()
 
-	path, _ := analyzer.AnalyzePath(parsedURL.Path, port)
+	path, _ := analyzer.AnalyzePath(writtenPath(parsedURL), port)
 	if path == "/." {
 		path = "/"
 	}
 	return ":" + port + path, nil
+}
+
+// writtenPath returns the path of u as it was written, still escaped. The
+// result is stored and parsed again on the next save, where a decoded %, ? or
+// # would make the URL invalid or end the path early.
+//
+// EscapedPath alone is not enough: it also escapes DynamicIdentifier, which
+// would turn a collapsed segment into a literal one. url.Parse keeps the
+// written path in RawPath when it is not the default encoding of Path.
+func writtenPath(u *url.URL) string {
+	if u.RawPath != "" {
+		return u.RawPath
+	}
+	return u.EscapedPath()
 }
 
 // addBracketsIfIPv6 looks at the authority part (before the first "/") of a
